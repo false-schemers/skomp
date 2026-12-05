@@ -242,16 +242,20 @@ fi
 say "=== packaging ==="
 
 # marv's own lib/ is not shipped, which holds only while generated modules
-# name no system module but the Scheme runtime's two.
+# name no system module but the ones the Scheme runtime brings: $scmrt,
+# $scmi, and $srtm, whose implementation the compiler chooses.  A program
+# compiled with the full numeric tower names $utower as well, and takes it
+# from the same tree.
 sysmods=$("$SKOMP" -S -o "$WORK/sys.mvs" test/t03-srfi.scm >/dev/null 2>&1 &&
           grep -o '(include system \$[a-z.]*)' "$WORK/sys.mvs" | sort -u)
 unexpected=$(printf '%s\n' "$sysmods" |
-             grep -v -e '^(include system \$scmrt)$' -e '^(include system \$scmi)$' |
+             grep -v -e '^(include system \$scmrt)$' -e '^(include system \$scmi)$' \
+                     -e '^(include system \$srtm)$' |
              grep -v '^$')
 if [ -z "$unexpected" ]; then
-  ok "generated modules name only \$scmrt and \$scmi"
+  ok "generated modules name only the runtime's own"
 else
-  bad "generated modules name only \$scmrt and \$scmi" "$unexpected" \
+  bad "generated modules name only the runtime's own" "$unexpected" \
       "marv's lib/ would have to be imported too (see pre/README.md)"
 fi
 

@@ -744,15 +744,38 @@ static void version(void)
 
 static int g_verbose;
 
+/* A stage that DID NOT EXIT says so.  A child killed by a signal, and a
+ * command that could not be run at all, both collapse into the same
+ * plain 1 as an ordinary failure (see exit_code above), so a crashed
+ * skint or marv reached the caller as a non-zero exit with nothing
+ * printed -- indistinguishable from a compile error whose message the
+ * caller had redirected.  A stage that merely exits non-zero is left
+ * alone: it has reported its own trouble. [cco] */
+static void report_death(int rc, const char *what)
+{
+  if (rc == -1) {
+    fprintf(stderr, "skomp: could not run the %s stage\n", what);
+    return;
+  }
+#if !defined(__WCPL__) && !defined(_WIN32)
+  if (!WIFEXITED(rc))
+    fprintf(stderr, "skomp: the %s stage died (signal %d)\n",
+            what, WIFSIGNALED(rc) ? WTERMSIG(rc) : 0);
+#endif
+}
+
 static int run(const buf_t *cmd, const char *what)
 {
+  int rc;
   if (!cmd->ok) {
     fprintf(stderr, "skomp: %s command line is too long\n", what);
     return -1;
   }
   if (g_verbose) fprintf(stderr, "%s\n", cmd->s);
 #ifndef __WCPL__
-  return system(cmd->s);
+  rc = system(cmd->s);
+  report_death(rc, what);
+  return rc;
 #else
   fprintf(stdout, "%s\n", cmd->s);
   return 0;
