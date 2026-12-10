@@ -5,8 +5,8 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: 43262fa
-  date: 2026-12-09
+  commit: 39e5a8c
+  date: 2026-12-10
   dirty: no
 
 marv
@@ -49,18 +49,18 @@ files
   194924  lib/skint/compile/srt\scmrt.c
   2820  lib/skint/compile/srt\scmrt.h
   9932  lib/skint/compile/srt\scmrt.mvh
-  93080  lib/skint/compile/clib\scheme/base.sld
+  93290  lib/skint/compile/clib\scheme/base.sld
   2213  lib/skint/compile/clib\scheme/case-lambda.sld
   9258  lib/skint/compile/clib\scheme/char.sld
   10551  lib/skint/compile/clib\scheme/cxr.sld
-  3893  lib/skint/compile/clib\scheme/file.sld
+  3934  lib/skint/compile/clib\scheme/file.sld
   4654  lib/skint/compile/clib\scheme/inexact.sld
   1997  lib/skint/compile/clib\scheme/lazy.sld
   3859  lib/skint/compile/clib\scheme/process-context.sld
   10343  lib/skint/compile/clib\scheme/r5rs.sld
   2428  lib/skint/compile/clib\scheme/complex.sld
   2015  lib/skint/compile/clib\scheme/r5rs-null.sld
-  21373  lib/skint/compile/clib\scheme/read.sld
+  21468  lib/skint/compile/clib\scheme/read.sld
   2590  lib/skint/compile/clib\scheme/time.sld
   3100  lib/skint/compile/clib\scheme/write.sld
   2560  lib/skint/compile/clib\scheme/box.sld
