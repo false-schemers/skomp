@@ -5,8 +5,8 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: 219290d
-  date: 2026-11-26
+  commit: 43262fa
+  date: 2026-12-09
   dirty: no
 
 marv
@@ -23,7 +23,7 @@ wcpl
 
 files
   59482  skint\s.c
-  7649  skint\k.c
+  8320  skint\k.c
   181070  skint\i.c
   84904  skint\n.c
   117332  skint\t.c
@@ -36,17 +36,17 @@ files
   8848  skint/opt\n_tower.h
   67097  skint/opt\n_unicode.c
   2361  skint/opt\n_unicode.h
-  7766  lib/skint/compile.sld
+  7801  lib/skint/compile.sld
   10905  lib/skint/compile/README.md
   55792  lib/skint\compile/cups-base.scm
   5440  lib/skint\compile/cups-signatures.scm
   58871  lib/skint\compile/cups-passes.scm
-  22650  lib/skint\compile/cups-front.scm
-  223263  lib/skint\compile/cups-dsmarv.scm
+  24262  lib/skint\compile/cups-front.scm
+  224243  lib/skint\compile/cups-dsmarv.scm
   41565  lib/skint/compile/srt\scmi.c
   107283  lib/skint/compile/srt\scmi.mvh
   17812  lib/skint/compile/srt\scmn.mvh
-  192587  lib/skint/compile/srt\scmrt.c
+  194924  lib/skint/compile/srt\scmrt.c
   2820  lib/skint/compile/srt\scmrt.h
   9932  lib/skint/compile/srt\scmrt.mvh
   93080  lib/skint/compile/clib\scheme/base.sld

@@ -1,6 +1,9 @@
 ;;; (scheme base) and (scheme write) only: the floor every other test
-;;; stands on.  Nothing here reaches outside the program.
-(import (scheme base) (scheme write))
+;;; stands on.  Nothing here reaches outside the program.  (scheme
+;;; inexact) is here for sqrt alone, which R7RS puts there rather than
+;;; in (scheme base); it used to compile without the import only because
+;;; an unimported name was matched to a builtin by its spelling.
+(import (scheme base) (scheme write) (scheme inexact))
 
 (define (p x) (write x) (newline))
 
