@@ -5,8 +5,8 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: 39e5a8c
-  date: 2026-12-10
+  commit: 3558685
+  date: 2026-12-12
   dirty: no
 
 marv
@@ -22,47 +22,47 @@ wcpl
   dirty: no
 
 files
-  59482  skint\s.c
+  59869  skint\s.c
   8320  skint\k.c
-  181070  skint\i.c
-  84904  skint\n.c
-  117332  skint\t.c
+  183469  skint\i.c
+  86692  skint\n.c
+  117565  skint\t.c
   6791  skint\s.h
   62261  skint\i.h
   1866  skint\k.h
-  28457  skint\n.h
-  39006  skint/opt\i_tower.c
-  337079  skint/opt\n_tower.c
+  28802  skint\n.h
+  39557  skint/opt\i_tower.c
+  338354  skint/opt\n_tower.c
   8848  skint/opt\n_tower.h
   67097  skint/opt\n_unicode.c
   2361  skint/opt\n_unicode.h
   7801  lib/skint/compile.sld
-  10905  lib/skint/compile/README.md
-  55792  lib/skint\compile/cups-base.scm
+  13804  lib/skint/compile/README.md
+  57220  lib/skint\compile/cups-base.scm
   5440  lib/skint\compile/cups-signatures.scm
   58871  lib/skint\compile/cups-passes.scm
   24262  lib/skint\compile/cups-front.scm
-  224243  lib/skint\compile/cups-dsmarv.scm
-  41565  lib/skint/compile/srt\scmi.c
-  107283  lib/skint/compile/srt\scmi.mvh
+  228476  lib/skint\compile/cups-dsmarv.scm
+  42501  lib/skint/compile/srt\scmi.c
+  108383  lib/skint/compile/srt\scmi.mvh
   17812  lib/skint/compile/srt\scmn.mvh
-  194924  lib/skint/compile/srt\scmrt.c
-  2820  lib/skint/compile/srt\scmrt.h
-  9932  lib/skint/compile/srt\scmrt.mvh
-  93290  lib/skint/compile/clib\scheme/base.sld
+  209344  lib/skint/compile/srt\scmrt.c
+  2929  lib/skint/compile/srt\scmrt.h
+  10065  lib/skint/compile/srt\scmrt.mvh
+  99653  lib/skint/compile/clib\scheme/base.sld
   2213  lib/skint/compile/clib\scheme/case-lambda.sld
   9258  lib/skint/compile/clib\scheme/char.sld
   10551  lib/skint/compile/clib\scheme/cxr.sld
-  3934  lib/skint/compile/clib\scheme/file.sld
+  3693  lib/skint/compile/clib\scheme/file.sld
   4654  lib/skint/compile/clib\scheme/inexact.sld
-  1997  lib/skint/compile/clib\scheme/lazy.sld
-  3859  lib/skint/compile/clib\scheme/process-context.sld
-  10343  lib/skint/compile/clib\scheme/r5rs.sld
+  2306  lib/skint/compile/clib\scheme/lazy.sld
+  4122  lib/skint/compile/clib\scheme/process-context.sld
+  10373  lib/skint/compile/clib\scheme/r5rs.sld
   2428  lib/skint/compile/clib\scheme/complex.sld
   2015  lib/skint/compile/clib\scheme/r5rs-null.sld
-  21468  lib/skint/compile/clib\scheme/read.sld
+  23216  lib/skint/compile/clib\scheme/read.sld
   2590  lib/skint/compile/clib\scheme/time.sld
-  3100  lib/skint/compile/clib\scheme/write.sld
+  3716  lib/skint/compile/clib\scheme/write.sld
   2560  lib/skint/compile/clib\scheme/box.sld
   66065  lib/skint/compile/clib\srfi/1.sld
   280  lib/skint/compile/clib\srfi/8.sld
