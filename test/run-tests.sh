@@ -9,9 +9,16 @@
 # tree to be installed: ./skomp finds ./skomp-home beside itself.
 set -u
 
-# The Windows build writes skomp.exe, the Un*x one skomp. [cco]
+# The Windows build writes skomp.exe, the Un*x one skomp.  BOTH can sit in one
+# tree -- a Windows build and a WSL build of the same checkout -- so the choice
+# goes by the host and not by which file exists: picking skomp.exe on Linux runs
+# the Windows binary through binfmt interop, which then asks for cl and fails
+# every test that compiles anything. [cco]
 if [ -z "${SKOMP:-}" ]; then
-  if [ -x ./skomp.exe ]; then SKOMP=./skomp.exe; else SKOMP=./skomp; fi
+  case "$(uname -s 2>/dev/null)" in
+    MINGW*|MSYS*|CYGWIN*) SKOMP=./skomp.exe ;;
+    *)                    SKOMP=./skomp ;;
+  esac
 fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/skomp-test.XXXXXX")
 pass=0; fail=0; skip=0
@@ -243,14 +250,16 @@ say "=== packaging ==="
 
 # marv's own lib/ is not shipped, which holds only while generated modules
 # name no system module but the ones the Scheme runtime brings: $scmrt,
-# $scmi, and $srtm, whose implementation the compiler chooses.  A program
-# compiled with the full numeric tower names $utower as well, and takes it
-# from the same tree.
+# $scmi, $dn -- a number and its text, which every program carries -- and
+# $srtm, whose implementation the compiler chooses.  A program compiled with
+# the full numeric tower names $utower as well, and takes it from the same
+# tree.
 sysmods=$("$SKOMP" -S -o "$WORK/sys.mvs" test/t03-srfi.scm >/dev/null 2>&1 &&
           grep -o '(include system \$[a-z.]*)' "$WORK/sys.mvs" | sort -u)
 unexpected=$(printf '%s\n' "$sysmods" |
              grep -v -e '^(include system \$scmrt)$' -e '^(include system \$scmi)$' \
-                     -e '^(include system \$srtm)$' |
+                     -e '^(include system \$dn)$' -e '^(include system \$srtm)$' \
+                     -e '^(include system \$utower)$' |
              grep -v '^$')
 if [ -z "$unexpected" ]; then
   ok "generated modules name only the runtime's own"

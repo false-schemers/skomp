@@ -158,6 +158,44 @@
                                (read-file-sexps front #f)
                                front)))
 
+;; The system modules a compiled program can name: every (include system ...)
+;; form in cups-dsmarv.scm, which is where the compiler decides what to emit.
+;; ($dn) is srt/dn, ($tower $utower) is srt/tower/utower, and each needs both
+;; its adapter and its interface.  This is a CHECK and not the list itself,
+;; because reading a directory is not among the services this script has; it
+;; is here so that a module added on the skint side cannot be forgotten here,
+;; which is exactly what happened when $srtm arrived.
+(define (system-module-stems dsmarv)
+  (let ([stems '()])
+    (let walk ([x (read-file-sexps dsmarv #f)])
+      (when (pair? x)
+        (when (and (eq? (car x) 'include)
+                   (pair? (cdr x)) (eq? (cadr x) 'system) (pair? (cddr x)))
+          (let loop ([cs (cddr x)] [acc ""])
+            (if (null? cs)
+                (set! stems (cons acc stems))
+                (let* ([nm (symbol->string (car cs))]
+                       [nm (if (char=? (string-ref nm 0) #\$)
+                               (substring nm 1 (string-length nm))
+                               nm)])
+                  (loop (cdr cs)
+                        (if (string=? acc "") nm
+                            (string-append acc "/" nm)))))))
+        (walk (car x))
+        (walk (cdr x))))
+    stems))
+
+(define (missing-system-modules dsmarv srtdir)
+  (let loop ([ss (system-module-stems dsmarv)] [acc '()])
+    (if (null? ss)
+        acc
+        (let* ([stem (car ss)]
+               [c (path-join srtdir (string-append stem ".c"))]
+               [h (path-join srtdir (string-append stem ".mvh"))]
+               [gone (append (if (file-exists? c) '() (list c))
+                             (if (file-exists? h) '() (list h)))])
+          (loop (cdr ss) (append acc gone))))))
+
 ;;; --- the import proper ----------------------------------------------------
 
 (define *copied* '())           ; reversed list of (dest . bytes)
@@ -254,9 +292,56 @@
                           (path-join "lib/skint" u)))
                 units)
       (say "  derived " (length units) " compiler units from compile.sld"))
+    ;; srt/ is the runtime the assembler compiles beside a program: an adapter
+    ;; and an interface per system module, plus the headers the adapters reach
+    ;; each other through.  The first three every host has; the rest are taken
+    ;; when the host has them and reported either way, so an older skint still
+    ;; imports.
+    ;;
+    ;; There are two hazards here and they need different guards.  A host that
+    ;; LACKS one of the optional parts is what the conditionals are for, since
+    ;; bring! treats a missing source as an error.  A host that has a part this
+    ;; list does not know about is what the check below is for: without it the
+    ;; file is silently left behind, skomp installs a runtime whose scmrt.c
+    ;; names a module that is not there, and nothing says so until a program
+    ;; fails to assemble.  Both have happened -- $srtm arrived with the numeric
+    ;; tower and $dn with the shared number text, and the list knew neither.
+    ;;
+    ;; tower/ is brought by a call of its own because bring-all! strips the
+    ;; directory off each name, which would land tower/srtm.c on srtm.c.
     (bring-all! csrc "lib/skint/compile/srt"
                 '("srt/scmi.c" "srt/scmi.mvh" "srt/scmn.mvh"
                   "srt/scmrt.c" "srt/scmrt.h" "srt/scmrt.mvh"))
+    (cond
+      [(file-exists? (path-join csrc "srt/dn.h"))
+       (bring-all! csrc "lib/skint/compile/srt"
+                   '("srt/dn.c" "srt/dn.h" "srt/dn.mvh"))
+       (say "  took a number and its text, srt/dn.{c,h,mvh}")]
+      [else
+       (say "  no srt/dn.h here: this host spells numbers inside $srtm")])
+    (cond
+      [(file-exists? (path-join csrc "srt/srtm.h"))
+       (bring-all! csrc "lib/skint/compile/srt"
+                   '("srt/srtm.c" "srt/srtm.h" "srt/srtm.mvh"))
+       (say "  took the swappable math module srt/srtm.{c,h,mvh}")]
+      [else
+       (say "  no srt/srtm.h here: this host has no swappable math module")])
+    (cond
+      [(file-exists? (path-join csrc "srt/tower/utower.c"))
+       (bring-all! csrc "lib/skint/compile/srt" '("srt/utower.h"))
+       (bring-all! (path-join csrc "srt/tower") "lib/skint/compile/srt/tower"
+                   '("srtm.c" "srtm.mvh" "utower.c" "utower.mvh"))
+       (say "  took the full numeric tower srt/utower.h and srt/tower/")]
+      [else
+       (say "  no srt/tower/ here: this host has no full numeric tower")])
+    (let ([missing (missing-system-modules
+                     (path-join csrc "cups-dsmarv.scm")
+                     "lib/skint/compile/srt")])
+      (unless (null? missing)
+        (die "a system module the compiler can include was not brought in:"
+             missing
+             "-- the list above is written out rather than derived, so it"
+             "falls behind the compiler unless this check catches it")))
     (let ([rels (shadow-relpaths front)])
       (for-each (lambda (r)
                   (let ([from (path-join (path-join csrc "clib") r)])
@@ -269,9 +354,9 @@
                 rels)
       (say "  derived " (length rels) " shadow libraries from cups-front.scm")))
 
-  ;; ---- marv: the assembler.  Its own lib/ and srt/ are not needed: compiled
-  ;; modules name only $scmrt and $scmi as system modules, and those come from
-  ;; the compiler's own srt/ above.
+  ;; ---- marv: the assembler.  Its own lib/ and srt/ are not needed: every
+  ;; system module a compiled program names -- $scmrt, $scmi, $dn, $srtm and,
+  ;; with the tower, $utower -- comes from the compiler's own srt/ above.
   (bring-all! marv-dir "marv"
               '("m.c" "r.c" "v.c" "a.c" "m.h" "r.h" "v.h" "a.h"))
   (bring-all! marv-dir "target"

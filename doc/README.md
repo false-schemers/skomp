@@ -16,7 +16,7 @@ passes between them. The command-line reference is [cli.md](cli.md).
       |
       |  marv
       v
-   app.c / app.wo / app.s     plus the runtime's scmrt.c and scmi.c
+   app.c / app.wo / app.s     plus the runtime's own C files
       |
       |  cc / wcpl / an assembler
       v
@@ -75,8 +75,11 @@ extended WebAssembly object, according to a target description in `target/`.
 Unless `-c` or `-M` is given it then runs the target's own compiler to produce
 an executable.
 
-Generated modules name two system modules, `$scmrt` and `$scmi`, and MARV
-resolves both to `lib/skint/compile/srt/`, which skomp passes as `-L` and `-I`.
+Generated modules name the runtime's own system modules -- `$scmrt`, `$scmi`,
+`$dn` for a number and its text, and `$srtm`, whose implementation the compiler
+chooses, with `$utower` as well when the full numeric tower is compiled in --
+and MARV resolves them all to `lib/skint/compile/srt/`, which skomp passes as
+`-L` and `-I`.
 That directory holds the Scheme runtime: the heap and collector, the printer,
 the ports, and the helpers the generated instructions call. It belongs to the
 compiler rather than to MARV, because the two agree on the object layout bit for

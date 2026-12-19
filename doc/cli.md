@@ -199,10 +199,12 @@ else. They apply to those children only.
 MARV is given the target description as an absolute path, which it uses
 directly, so a `target/` directory in the working directory cannot shadow it.
 Its `-L` and `-I` directories are **appended** to MARV's own defaults, which
-include `lib/`, `libs/` and `./` relative to the working directory; a
-`scmrt.mvh`, `scmi.mvh` or `scmn.mvh` sitting in one of those would be preferred
-to skomp's. skomp tests for that and refuses rather than building against the
-wrong runtime headers.
+include `lib/`, `libs/` and `./` relative to the working directory; an interface
+file sitting in one of those would be preferred to skomp's. skomp tests for
+every name a compiled program can ask for -- `scmrt.mvh`, `scmi.mvh`,
+`scmn.mvh`, `dn.mvh`, `srtm.mvh`, and under `tower/` the two the full numeric
+tower adds -- and refuses rather than building against the wrong runtime
+headers.
 
 ## Finding its own files
 

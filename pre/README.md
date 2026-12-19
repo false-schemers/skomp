@@ -41,7 +41,7 @@ target descriptions are read by the compiler's output.
 
 | part | version |
 |---|---|
-| skint | 0.8.6 (`219290d`, 26 Nov 2026) |
+| skint | 0.8.6 (`3741da5`, 19 Dec 2026) |
 | marv | `6c4becd`, 26 Nov 2026 |
 | wcpl | `c1af82f`, 26 Nov 2026 |
 
@@ -56,6 +56,23 @@ behind the compiler:
   * the compiler's own units come from the `(include ...)` forms in
     `compile.sld`;
   * the `clib/` tree comes from `*shadow-library-names*` in `cups-front.scm`.
+
+The `srt/` list is written out, because reading a directory is not among the
+services the importer has, so it carries two guards instead, for the two ways it
+can be wrong:
+
+  * a host that **lacks** one of the optional parts -- an older skint has no
+    `$dn`, an older one still no `$srtm` or `srt/tower/` -- is handled by taking
+    each of those only when it is there, and saying either way which it took;
+  * a host that **has** a part the list does not know about is caught by a
+    check: every module named by an `(include system ...)` form in
+    `cups-dsmarv.scm` must have both its adapter and its interface among the
+    files brought in, and the import stops if one does not.
+
+The second guard exists because the list did fall behind, twice: `$srtm` arrived
+with the numeric tower and `$dn` with the shared number text, and nothing said
+so -- a program simply failed to assemble later. `skomp.c`'s shadow list had
+fallen behind the same way, and `test/` plants only one of its names.
 
 A shadowed library name whose `clib/` file is missing stops the import. That is
 the invariant skomp's packaging rests on: skomp ships `clib/` and no other part
@@ -72,10 +89,11 @@ Four things are left out on purpose:
   * **skint's `lib/srfi` and `lib/mask.slm`** — `clib/` is complete, and the
     compiled world is not the interpreter's.
   * **marv's `lib/`** — across every program compiled so far, generated modules
-    name only `$scmrt` and `$scmi` as system modules, and both come from the
-    compiler's own `srt/`. If the code generator ever emits another
-    `(include system ...)`, that library has to be imported too; `test/`
-    checks the generated modules for exactly this.
+    name as system modules only `$scmrt`, `$scmi`, `$dn` and `$srtm`, with
+    `$utower` as well when the full numeric tower is compiled in, and all of
+    them come from the compiler's own `srt/`. If the code generator ever emits
+    another `(include system ...)`, that library has to be imported too;
+    `test/` checks the generated modules for exactly this.
   * **marv's `srt/`** — a copy of the compiler's own. skomp uses the
     compiler's, which is the one that matches it.
 

@@ -438,20 +438,33 @@ static int dir_state(const char *dir)
 /* the working directory can shadow marv's own headers              */
 
 /* marv appends -L and -I directories AFTER its defaults, which are "lib/",
- * "libs/" and "./" relative to the working directory (r.c, dirs_init).  A
- * scmrt.mvh, scmi.mvh or scmn.mvh sitting in one of those would be preferred
- * to skomp's own, and the program would be built against the wrong runtime
- * headers with nothing said.  The target description cannot be shadowed, since
- * skomp hands marv an absolute .mvt path, which marv takes directly.
+ * "libs/" and "./" relative to the working directory (r.c, dirs_init).  An
+ * interface file sitting in one of those would be preferred to skomp's own,
+ * and the program would be built against the wrong runtime headers with
+ * nothing said.  The target description cannot be shadowed, since skomp hands
+ * marv an absolute .mvt path, which marv takes directly.
  *
- * This is cheap to rule out and skomp is the part that can: five fopen calls,
- * no directory reading. */
+ * The names are every interface a compiled program can name, under each of
+ * the three prefixes: $scmrt, $scmi and $scmn, $dn -- a number and its text,
+ * which every program carries -- $srtm, whose implementation the compiler
+ * chooses, and under tower/ the two the full numeric tower adds.  A module
+ * named ($tower $srtm) is the relative path tower/srtm.mvh, so that is the
+ * name to look for, not a bare one.  [cco] This list has fallen behind twice,
+ * once when $srtm arrived and once when $dn did, and nothing noticed, because
+ * test/ plants only one of the names.
+ *
+ * This is cheap to rule out and skomp is the part that can: one fopen per
+ * name, no directory reading. */
 static int cwd_shadows(void)
 {
   static const char *names[] = {
-    "lib/scmrt.mvh", "lib/scmi.mvh", "lib/scmn.mvh",
-    "libs/scmrt.mvh", "libs/scmi.mvh", "libs/scmn.mvh",
-    "scmn.mvh", NULL
+    "lib/scmrt.mvh",  "lib/scmi.mvh",  "lib/scmn.mvh",  "lib/dn.mvh",
+    "lib/srtm.mvh",   "lib/tower/srtm.mvh",   "lib/tower/utower.mvh",
+    "libs/scmrt.mvh", "libs/scmi.mvh", "libs/scmn.mvh", "libs/dn.mvh",
+    "libs/srtm.mvh",  "libs/tower/srtm.mvh",  "libs/tower/utower.mvh",
+    "scmrt.mvh",      "scmi.mvh",      "scmn.mvh",      "dn.mvh",
+    "srtm.mvh",       "tower/srtm.mvh",       "tower/utower.mvh",
+    NULL
   };
   int i;
   for (i = 0; names[i] != NULL; i++) {
