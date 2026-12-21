@@ -71,6 +71,7 @@ static int put_env(const char *assignment)
 #else
 #include <unistd.h>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 static long skomp_pid(void) { return (long)getpid(); }
 static int put_env(const char *assignment)
@@ -385,6 +386,19 @@ static int resolve_home(const char *argv0, int complain)
   return 0;
 }
 
+/* The directory for what outlives neither the run nor anyone's interest in
+ * it.  marv chooses its own the same way, and the two agreeing is what keeps
+ * a run's leavings in one place. */
+static const char *temp_dir(void)
+{
+  const char *t;
+  t = getenv("TMPDIR");
+  if (t == NULL || t[0] == 0) t = getenv("TMP");
+  if (t == NULL || t[0] == 0) t = getenv("TEMP");
+  if (t == NULL || t[0] == 0) t = host_windows() ? "." : "/tmp";
+  return t;
+}
+
 /* ---------------------------------------------------------------- */
 /* directory emptiness -- the check marv cannot make                */
 
@@ -430,6 +444,70 @@ static int dir_state(const char *dir)
   }
   closedir(d);
   return empty;
+}
+#endif
+#endif
+
+/* ---------------------------------------------------------------- */
+/* a directory of our own for the objects cl leaves behind          */
+
+/* cl writes one object per source, named from the source's basename, into
+ * the CURRENT directory: the link command in cl.mvt names the executable
+ * with /Fe: and says nothing about objects.  So a plain compile-and-link
+ * leaves marv_<pid>_<n>.obj and one .obj per runtime source sitting where
+ * the user ran skomp.  MARV cannot help: it never names those files, cl
+ * invents them, and MARV's own temporaries (which it does delete) are the
+ * generated .c files beside them.
+ *
+ * The fix is a directory of skomp's own and MSVC's CL variable, whose
+ * contents cl prepends to every command line it is given.  A /Fo naming that
+ * directory, separator and all, sends every object there, the runtime's
+ * included, with no quoting to get wrong
+ * -- putting /Fo in the .mvt would mean a trailing separator inside quotes,
+ * which cmd reads as an escape.  The directory goes when the run does. */
+#ifndef __WCPL__
+#ifdef _WIN32
+static int dir_make(const char *dir)
+{
+  return CreateDirectoryA(dir, NULL) != 0;
+}
+static void dir_discard(const char *dir)
+{
+  char pat[MAXPATH], one[MAXPATH];
+  WIN32_FIND_DATAA fd;
+  HANDLE h;
+  if (path_join(pat, sizeof(pat), dir, "*")) {
+    h = FindFirstFileA(pat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+      do {
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0)
+          continue;
+        if (path_join(one, sizeof(one), dir, fd.cFileName)) remove(one);
+      } while (FindNextFileA(h, &fd) != 0);
+      FindClose(h);
+    }
+  }
+  RemoveDirectoryA(dir);
+}
+#else
+static int dir_make(const char *dir)
+{
+  return mkdir(dir, 0700) == 0;
+}
+static void dir_discard(const char *dir)
+{
+  char one[MAXPATH];
+  DIR *d;
+  struct dirent *e;
+  d = opendir(dir);
+  if (d != NULL) {
+    while ((e = readdir(d)) != NULL) {
+      if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+      if (path_join(one, sizeof(one), dir, e->d_name)) remove(one);
+    }
+    closedir(d);
+  }
+  rmdir(dir);
 }
 #endif
 #endif
@@ -503,6 +581,39 @@ static int mvt_obj_ext(const char *mvtpath, char *dst, size_t cap)
   }
   fclose(fp);
   return found;
+}
+
+/* Whether the target compiles with MSVC, which is the one compiler that
+ * leaves its objects in the working directory.  The test is MARV's own
+ * (make_is_cl in a.c): the basename of the cc field, against the four
+ * spellings.  Read a line at a time like the two fields below; "(cc" and
+ * not "cc", so that (type cc) is not mistaken for it. */
+static int target_is_cl(const char *mvtpath)
+{
+  FILE *fp;
+  char line[512];
+  int is_cl;
+  fp = fopen(mvtpath, "rb");
+  if (fp == NULL) return 0;
+  is_cl = 0;
+  while (fgets(line, (int)sizeof(line), fp) != NULL) {
+    char *p, *q;
+    const char *base;
+    p = strstr(line, "(cc");
+    if (p == NULL) continue;
+    p = strchr(p, '"');
+    if (p == NULL) continue;
+    p++;
+    q = strchr(p, '"');
+    if (q == NULL) continue;
+    *q = 0;
+    base = path_base(p);
+    is_cl = strcmp(base, "cl") == 0 || strcmp(base, "cl.exe") == 0
+         || strcmp(base, "CL") == 0 || strcmp(base, "CL.EXE") == 0;
+    break;
+  }
+  fclose(fp);
+  return is_cl;
 }
 
 /* The target type: the symbol after `type' in the .mvt.  Read the same way
@@ -881,6 +992,8 @@ int main(int argc, char **argv)
   static char pathvar[MAXCMD];
   static char wcplinc[MAXPATH + 64];
   static char wcpllib[MAXPATH + 64];
+  static char clvar[MAXPATH + 64];
+  char objdir[MAXPATH];
   buf_t cmd;
 
   /* ---- options.  egetopt is the parser marv and wcpl use, so all three
@@ -1079,10 +1192,7 @@ int main(int argc, char **argv)
     char name[MAXPATH];
     const char *b;
     size_t n;
-    tmp = getenv("TMPDIR");
-    if (tmp == NULL || tmp[0] == 0) tmp = getenv("TMP");
-    if (tmp == NULL || tmp[0] == 0) tmp = getenv("TEMP");
-    if (tmp == NULL || tmp[0] == 0) tmp = host_windows() ? "." : "/tmp";
+    tmp = temp_dir();
     b = path_base(input);
     n = strlen(b);
     if (n > 4 && strcmp(b + (n - 4), ".scm") == 0) n -= 4;
@@ -1306,7 +1416,34 @@ int main(int argc, char **argv)
   }
   buf_add(&cmd, " ");
   if (!buf_add_path(&cmd, mvs)) { remove(mvs); return 1; }
+  /* ---- a place for cl's objects, so the user's directory keeps none.  The
+     name carries the pid, as the module's does, so two runs cannot collide;
+     an existing CL is kept after ours, since cl reads the whole variable. */
+  objdir[0] = 0;
+  if (target_is_cl(mvt)) {
+    char leaf[64];
+    sprintf(leaf, "skomp-%ld-obj", skomp_pid());
+    if (path_join(objdir, sizeof(objdir), temp_dir(), leaf) && dir_make(objdir)) {
+      const char *old;
+      old = getenv("CL");
+      if (old == NULL) old = "";
+      if (strlen(objdir) + strlen(old) + 8 < sizeof(clvar)) {
+        sprintf(clvar, "CL=/Fo%s%s %s", objdir, path_sep(), old);
+        put_env(clvar);
+      } else {
+        /* a CL too long to extend: cl would write where it always did, so
+           say so rather than leave an empty directory and a puzzle */
+        fprintf(stderr, "skomp: CL is too long to add /Fo to; cl will leave "
+                        "its objects in the working directory\n");
+        dir_discard(objdir);
+        objdir[0] = 0;
+      }
+    } else {
+      objdir[0] = 0;     /* no directory, so nothing to clear up either */
+    }
+  }
   rc = run(&cmd, "marv");
+  if (objdir[0] != 0) dir_discard(objdir);
   remove(mvs);
   return exit_code(rc);
 }
