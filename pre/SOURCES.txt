@@ -5,8 +5,8 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: c5e399e
-  date: 2026-12-18
+  commit: 619bbfe
+  date: 2026-12-25
   dirty: no
 
 marv
@@ -22,34 +22,34 @@ wcpl
   dirty: no
 
 files
-  59925  skint\s.c
+  59957  skint\s.c
   8320  skint\k.c
   185773  skint\i.c
-  89508  skint\n.c
+  90460  skint\n.c
   117565  skint\t.c
   6791  skint\s.h
   62643  skint\i.h
   1866  skint\k.h
   29276  skint\n.h
   39557  skint/opt\i_tower.c
-  338354  skint/opt\n_tower.c
+  338772  skint/opt\n_tower.c
   8848  skint/opt\n_tower.h
-  67739  skint/opt\n_unicode.c
+  68134  skint/opt\n_unicode.c
   2411  skint/opt\n_unicode.h
   7801  lib/skint/compile.sld
-  15666  lib/skint/compile/README.md
+  17143  lib/skint/compile/README.md
   57220  lib/skint\compile/cups-base.scm
   5440  lib/skint\compile/cups-signatures.scm
   58871  lib/skint\compile/cups-passes.scm
   24262  lib/skint\compile/cups-front.scm
-  229229  lib/skint\compile/cups-dsmarv.scm
-  42934  lib/skint/compile/srt\scmi.c
-  108383  lib/skint/compile/srt\scmi.mvh
+  229724  lib/skint\compile/cups-dsmarv.scm
+  43027  lib/skint/compile/srt\scmi.c
+  109092  lib/skint/compile/srt\scmi.mvh
   17812  lib/skint/compile/srt\scmn.mvh
-  223870  lib/skint/compile/srt\scmrt.c
+  226588  lib/skint/compile/srt\scmrt.c
   2929  lib/skint/compile/srt\scmrt.h
   10065  lib/skint/compile/srt\scmrt.mvh
-  100741  lib/skint/compile/clib\scheme/base.sld
+  101877  lib/skint/compile/clib\scheme/base.sld
   2213  lib/skint/compile/clib\scheme/case-lambda.sld
   9258  lib/skint/compile/clib\scheme/char.sld
   10551  lib/skint/compile/clib\scheme/cxr.sld
@@ -60,7 +60,7 @@ files
   10373  lib/skint/compile/clib\scheme/r5rs.sld
   2428  lib/skint/compile/clib\scheme/complex.sld
   2015  lib/skint/compile/clib\scheme/r5rs-null.sld
-  24451  lib/skint/compile/clib\scheme/read.sld
+  24513  lib/skint/compile/clib\scheme/read.sld
   2590  lib/skint/compile/clib\scheme/time.sld
   3716  lib/skint/compile/clib\scheme/write.sld
   2560  lib/skint/compile/clib\scheme/box.sld
