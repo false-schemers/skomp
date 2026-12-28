@@ -235,6 +235,52 @@ else
   bad "(features) answers the compiled feature list" "$(head -2 "$WORK/flist.out")"
 fi
 
+# the tower is on by default, with the features it implies, and -D NTOWER
+# turns it off; the last of the two names wins, as with NDEBUG and debug. [cco]
+printf '%s\n' \
+  '(import (scheme base) (scheme write))' \
+  '(define (has f) (if (memq f (features)) 1 0))' \
+  '(cond-expand (full-numeric-tower (display "tower ")) (else (display "plain ")))' \
+  '(display (map has (quote (full-numeric-tower ratios complex exact-complex' \
+  '                          exact-closed NTOWER))))' \
+  '(display (if (exact? (* 1000000 1000000)) " exact" " inexact"))' \
+  '(newline)' > "$WORK/tower.scm"
+tower_is() {   # $1 = what is tested, $2 = expected output, the rest = options
+  local what="$1" want="$2"; shift 2
+  if "$SKOMP" "$@" -o "$WORK/towerp" "$WORK/tower.scm" > "$WORK/tower.err" 2>&1 &&
+     [ "$(runp "$WORK/towerp" 2>&1 | tr -d '\r')" = "$want" ]; then
+    ok "$what"
+  else
+    bad "$what" "$(head -2 "$WORK/tower.err")" "$(runp "$WORK/towerp" 2>&1 | head -2)"
+  fi
+  rm -f "$WORK/towerp" "$WORK/towerp.exe"
+}
+tower_is "the full numeric tower is the default" "tower (1 1 1 1 1 0) exact"
+tower_is "-D NTOWER compiles without the tower" "plain (0 0 0 0 0 0) inexact" -D NTOWER
+tower_is "a later -D full-numeric-tower brings it back" \
+  "tower (1 1 1 1 1 0) exact" -D NTOWER -D full-numeric-tower
+
+# -D NUNICODE takes full-unicode away and does not become a feature; (srfi 14)
+# is the library that asks. [cco]
+printf '%s\n' \
+  '(import (scheme base) (scheme write) (srfi 14))' \
+  '(define (has f) (if (memq f (features)) 1 0))' \
+  '(cond-expand (full-unicode (display "unicode ")) (else (display "8-bit ")))' \
+  '(display (map has (quote (full-unicode NUNICODE debug))))' \
+  '(display (if (char-set-contains? char-set:letter (integer->char 955)) " yes" " no"))' \
+  '(newline)' > "$WORK/unicode.scm"
+for t in "unicode (1 0 1) yes:" "8-bit (0 0 1) no:-D NUNICODE" \
+         "unicode (1 0 1) yes:-D NUNICODE -D full-unicode"; do
+  want=${t%%:*}; opts=${t#*:}; what="full-unicode with ${opts:-no option}"
+  if "$SKOMP" $opts -o "$WORK/uni" "$WORK/unicode.scm" > "$WORK/uni.err" 2>&1 &&
+     [ "$(runp "$WORK/uni" 2>&1 | tr -d '\r')" = "$want" ]; then
+    ok "$what"
+  else
+    bad "$what" "$(head -2 "$WORK/uni.err")" "$(runp "$WORK/uni" 2>&1 | head -2)"
+  fi
+  rm -f "$WORK/uni" "$WORK/uni.exe"
+done
+
 # a -D name that is not one is refused before anything is compiled
 if "$SKOMP" -D 'no such feature' -o "$WORK/x" "$WORK/feat.scm" \
      > "$WORK/dbad.err" 2>&1; then
@@ -341,8 +387,8 @@ fi
 # ------------------------------------------------------------------ tower
 say "=== full numeric tower ==="
 
-# the programs in test/tower need -D full-numeric-tower, which brings in
-# another math module and $utower; nothing above compiles with it. [cco]
+# the programs in test/tower need the full numeric tower, which skomp
+# compiles with unless -D NTOWER is given. [cco]
 for src in test/tower/*.scm; do
   name=$(basename "$src" .scm)
   oracle="test/tower/$name.oracle"
@@ -354,7 +400,7 @@ for src in test/tower/*.scm; do
       continue
     fi
     out="$WORK/tower-$name.$how"
-    if ! "$SKOMP" $topt -D full-numeric-tower -o "$out" "$src" > "$out.cerr" 2>&1; then
+    if ! "$SKOMP" $topt -o "$out" "$src" > "$out.cerr" 2>&1; then
       bad "tower/$name ($how compile)" "$(grep -v '^# ' "$out.cerr" | tail -3)"
       continue
     fi

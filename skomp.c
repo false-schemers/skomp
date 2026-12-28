@@ -995,10 +995,10 @@ int main(int argc, char **argv)
   const char *targdirs[MAXDIRS];
   const char *defines[MAXDIRS];
   int nprelibs = 0, npostlibs = 0, ntargdirs = 0, ndefines = 0;
-  int conly = 0, marvonly = 0, dryrun = 0, ndebug = 0;
+  int conly = 0, marvonly = 0, dryrun = 0, ndebug = 0, tower = 1;
   int optlevel = -1;
   long stackpages = -1;   /* -1 = not given; the compiler's own default stands */
-  int i, opt, rc;
+  int i, n, opt, rc;
   char mvt[MAXPATH], srt[MAXPATH], skint[MAXPATH], marv[MAXPATH];
   char lib[MAXPATH], ssc[MAXPATH], mvs[MAXPATH], exe[MAXPATH];
   static char libdirs[MAXCMD];
@@ -1024,7 +1024,9 @@ int main(int argc, char **argv)
      "  -S, --marv-source            Stop after writing the MARV module (.mvs)\n"
      "  -o, --output=FILE            Output file; named after FILE and the target if absent\n"
      "  -O, --optimize=LEVEL         Optimization level for the whole pipeline (0, 1, 2, or 3)\n"
-     "  -D, --define=FEATURE         Add a cond-expand feature; -D NDEBUG drops debug\n"
+     "  -D, --define=FEATURE         Add a cond-expand feature; -D NDEBUG drops debug,\n"
+     "                               -D NTOWER drops the full numeric tower,\n"
+     "                               -D NUNICODE drops full-unicode\n"
      "  -A, --append-libdir=DIR      Append a Scheme library search directory\n"
      "  -I, --prepend-libdir=DIR     Prepend a Scheme library search directory\n"
      "  -P, --stack-pages=N          Root stack size in pages of 64K 8-byte words (default 128)\n"
@@ -1098,6 +1100,18 @@ int main(int argc, char **argv)
      compiler to do the same with the runtime's own asserts. */
   for (i = 0; i < ndefines; i++)
     if (strcmp(defines[i], "NDEBUG") == 0) ndebug = 1;
+  /* A program is compiled with the full numeric tower unless -D NTOWER says
+     otherwise.  The names are taken in the order they were written, so a
+     later -D full-numeric-tower brings the tower back.  Both are taken off
+     the list here: the driver script is told the outcome, and NTOWER is
+     neither a feature nor of any use to the backend.  The compiler adds the
+     features that the tower implies. [cco] */
+  for (i = 0, n = 0; i < ndefines; i++) {
+    if (strcmp(defines[i], "NTOWER") == 0) tower = 0;
+    else if (strcmp(defines[i], "full-numeric-tower") == 0) tower = 1;
+    else defines[n++] = defines[i];
+  }
+  ndefines = n;
   if (!file_readable(input)) {
     fprintf(stderr, "skomp: cannot read %s\n", input);
     return 1;
@@ -1347,20 +1361,21 @@ int main(int argc, char **argv)
     char n[8];
     sprintf(n, " %d", optlevel);
     buf_add(&cmd, n);
-  } else if (stackpages != -1 || ndefines > 0) {
+  } else if (stackpages != -1 || tower || ndefines > 0) {
     buf_add(&cmd, " -");
   }
   if (stackpages != -1) {
     char n[32];
     sprintf(n, " %ld", stackpages);
     buf_add(&cmd, n);
-  } else if (ndefines > 0) {
+  } else if (tower || ndefines > 0) {
     buf_add(&cmd, " -");
   }
   /* The -D names follow the two slots, in the order they were written.  The
      driver script applies them to cp-features itself, by reading the
      parameter: what a name is added to, and what `debug' is taken out of,
      is then the compiler's own default rather than skomp's idea of it. */
+  if (tower) buf_add(&cmd, " full-numeric-tower");
   for (i = 0; i < ndefines; i++) {
     buf_add(&cmd, " ");
     buf_add(&cmd, defines[i]);

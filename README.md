@@ -66,6 +66,7 @@ $ skomp -S app.scm                     # stop at the MARV module, app.mvs
 $ skomp -M build -o app app.scm        # a self-contained build directory
 $ skomp app.scm                        # -o is optional: app, or app.exe
 $ skomp -D NDEBUG -o app app.scm       # compile the (srfi 145) assumptions away
+$ skomp -D NTOWER -o app app.scm       # compile without the full numeric tower
 ```
 
 `-I DIR` and `-A DIR` add directories where your own `.sld` libraries live,
@@ -79,13 +80,15 @@ A compiled program runs against a narrower library set than Skint's, written for
 a standalone executable rather than an interpreter. It is documented in full in
 [the compiler library's own README](lib/skint/compile/README.md). In outline:
 
-  * fixnums are 30 bit, flonums are doubles, and there is no numeric tower: a
-    literal outside that range is reported at compile time rather than rounded
+  * the full numeric tower is there by default: exact integers of any size, exact
+    ratios and exact complex numbers. Fixnums are 30 bit and flonums are doubles
+  * with `-D NTOWER` there are only fixnums and flonums, and an exact literal that
+    is not a fixnum is reported at compile time rather than rounded
   * strings are sequences of Unicode codepoints
   * `(scheme eval)`, `(scheme load)` and `(scheme repl)` are not provided, and
     an import of one fails as unprovided
-  * `(scheme complex)` is a shadow over reals; the two constructors that could
-    only answer with a complex number report instead
+  * with `-D NTOWER`, `(scheme complex)` is a shadow over reals; the two
+    constructors that could only answer with a complex number report instead
   * a non-recoverable error -- the car of a number, a vector index out of range
     -- reports and exits 1
 

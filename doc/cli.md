@@ -26,7 +26,7 @@ second input file is an error.
 | `-S` | `--marv-source` | *(none)* | Stop after writing the MARV module (`.mvs`). |
 | `-o` | `--output=FILE` | `FILE` | Output pathname. Without it, the output is named after the input and the target. |
 | `-O` | `--optimize=LEVEL` | `0`..`3` | Optimization level for the whole pipeline: passed to MARV for the backend C compiler, and to the Scheme compiler as `cp-optimize`. A `cl` target saturates the backend at 2, because MSVC has no `/O3`; the Scheme compiler is told the level as given. Without it, each half keeps its own default. |
-| `-D` | `--define=FEATURE` | `FEATURE` | Add `FEATURE` to the features the program is compiled against, as SRFI 138 says `-D` does. `NDEBUG` is the one name that takes something away; see below. |
+| `-D` | `--define=FEATURE` | `FEATURE` | Add `FEATURE` to the features the program is compiled against, as SRFI 138 says `-D` does. `NDEBUG`, `NTOWER` and `NUNICODE` take something away instead; see below. |
 | `-I` | `--prepend-libdir=DIR` | `DIR` | Prepend a Scheme library search directory. |
 | `-A` | `--append-libdir=DIR` | `DIR` | Append a Scheme library search directory. |
 | `-P` | `--stack-pages=N` | `N` | The compiled program's root stack, in pages of 65536 eight-byte words (default 128, which is 64 MiB). Minimum 1. |
@@ -47,16 +47,17 @@ A `--` argument ends the options, and options come before the input file.
 
 `cond-expand`, in the program and in every library it imports, is answered
 from the compiler's `cp-features` parameter, which describes the world a
-compiled program runs in rather than the interpreter that compiled it. Its
-default is
+compiled program runs in rather than the interpreter that compiled it. For a
+program compiled by skomp without `-D` it is
 
 ```scheme
-(r7rs skint full-unicode debug)
+(r7rs skint full-unicode debug full-numeric-tower)
 ```
 
-and each `-D FEATURE` adds one name to it, which is what SRFI 138's `-D`
-means. The names are added in the order they were written, and a name already
-there is not added twice. Nothing but the Scheme half sees them.
+The compiler adds the names that `full-numeric-tower` implies: `ratios`,
+`complex`, `exact-complex` and `exact-closed`. Each `-D FEATURE` adds one name
+to the list, which is what SRFI 138's `-D` means. The names are added in the
+order they were written, and a name already there is not added twice. Nothing but the Scheme half sees them.
 
 The same list is what a compiled program's own `(features)` answers: it is
 written into the module as a literal, so what `cond-expand` was told and what
@@ -71,8 +72,7 @@ check when neither `assumptions` nor `debug` is a feature, so with the default
 an assumption is checked, as `assert` is in a C program compiled without
 `NDEBUG`.
 
-`-D NDEBUG` is therefore the exception, and the one name that takes something
-away rather than adding it:
+`-D NDEBUG` therefore takes something away rather than adding it:
 
 - it drops `debug` from the feature list, so the assumptions compile away, and
 - it is passed on to MARV as `-D NDEBUG`, which reaches the target compiler
@@ -83,9 +83,32 @@ It is matched exactly, as C spells it, and does not itself become a feature.
 Since the names are applied in order, `-D NDEBUG -D debug` ends with `debug`
 in the list and `NDEBUG` still on MARV's command line.
 
+`-D NTOWER` takes away the full numeric tower, which a program is compiled with
+by default:
+
+- `full-numeric-tower` and the names it implies are not in the feature list, and
+- the program gets the smaller math module. Its exact integers are fixnums, and
+  its other numbers are flonums. An exact result that does not fit a fixnum
+  becomes a flonum, and a literal such as `1/3` is an error at compile time.
+
+It is matched exactly, does not itself become a feature, and is not passed on to
+MARV. It is applied in order too, so `-D NTOWER -D full-numeric-tower` compiles
+with the tower.
+
+`-D NUNICODE` takes `full-unicode` out of the feature list. It is there for a
+later choice between a runtime with Unicode support and a smaller one for 8-bit
+text. That choice does not exist yet, so for now the option selects library code
+only: the predefined character sets of `(srfi 14)` hold Latin-1 characters, and
+its complements are taken within Latin-1. Strings still hold any Unicode
+character, `(scheme char)` still answers for all of them, and the Unicode tables
+are still in the program. The option is matched exactly, does not itself become a
+feature, is not passed on to MARV, and is applied in order.
+
 ```sh
 skomp -o app app.scm                 # assumptions checked
 skomp -D NDEBUG -o app app.scm       # assumptions compiled away
+skomp -D NTOWER -o app app.scm       # no full numeric tower
+skomp -D NUNICODE -o app app.scm     # full-unicode is not a feature
 skomp -D my-build -o app app.scm     # (cond-expand (my-build ...) ...)
 ```
 
