@@ -338,6 +338,36 @@ else
   done
 fi
 
+# ------------------------------------------------------------------ tower
+say "=== full numeric tower ==="
+
+# the programs in test/tower need -D full-numeric-tower, which brings in
+# another math module and $utower; nothing above compiles with it. [cco]
+for src in test/tower/*.scm; do
+  name=$(basename "$src" .scm)
+  oracle="test/tower/$name.oracle"
+  if [ ! -f "$oracle" ]; then skipt "tower/$name" "no oracle"; continue; fi
+  for how in native wasm; do
+    if [ $how = native ]; then topt=; else topt="-t wcpl"; fi
+    if [ $how = wasm ] && [ -z "$WASMRUN" ]; then
+      skipt "tower/$name (wasm)" "neither wasmtime nor node is installed"
+      continue
+    fi
+    out="$WORK/tower-$name.$how"
+    if ! "$SKOMP" $topt -D full-numeric-tower -o "$out" "$src" > "$out.cerr" 2>&1; then
+      bad "tower/$name ($how compile)" "$(grep -v '^# ' "$out.cerr" | tail -3)"
+      continue
+    fi
+    if [ $how = native ]; then runp "$out"; else run_wasm "$out"; fi > "$out.out" 2>&1
+    if diff -q <(tr -d '\r' < "$oracle") <(tr -d '\r' < "$out.out") >/dev/null; then
+      ok "tower/$name ($how)"
+    else
+      bad "tower/$name ($how output)" \
+          "$(diff <(tr -d '\r' < "$oracle") <(tr -d '\r' < "$out.out") | head -6)"
+    fi
+  done
+done
+
 say ""
 say "pass: $pass  fail: $fail  skip: $skip"
 [ "$fail" -eq 0 ]
