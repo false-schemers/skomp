@@ -1,0 +1,16 @@
+a label for a reference => ((1) (1) (1) (1))
+all four are one object => #t
+two labels on one datum => ((1) (1) (1))
+a cycle through a chain => #t
+in a vector => #t
+a common beginning => (a b c c b a)
+a common ending => (a b c b a c)
+leading zeroes => (a a b b)
+a long label => (a a)
+a duplicate => read-error
+an undefined label => read-error
+the beginning of a label is not a label => read-error
+a longer label is another label => read-error
+a label for itself => read-error
+labels last for one datum => ((a a) (b b))
+every reference finds its own datum => #t

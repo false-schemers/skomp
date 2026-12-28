@@ -5,8 +5,8 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: 619bbfe
-  date: 2026-12-25
+  commit: 33766f6
+  date: 2026-12-27
   dirty: no
 
 marv
@@ -17,14 +17,14 @@ marv
 
 wcpl
   path: ..\WCPL\wcpl
-  commit: c1af82f
-  date: 2026-11-26
+  commit: d3b77a9
+  date: 2026-12-27
   dirty: no
 
 files
-  59957  skint\s.c
+  60121  skint\s.c
   8320  skint\k.c
-  185773  skint\i.c
+  185700  skint\i.c
   90460  skint\n.c
   117565  skint\t.c
   6791  skint\s.h
@@ -37,7 +37,7 @@ files
   68134  skint/opt\n_unicode.c
   2411  skint/opt\n_unicode.h
   7801  lib/skint/compile.sld
-  17143  lib/skint/compile/README.md
+  19088  lib/skint/compile/README.md
   57220  lib/skint\compile/cups-base.scm
   5440  lib/skint\compile/cups-signatures.scm
   58871  lib/skint\compile/cups-passes.scm
@@ -46,7 +46,7 @@ files
   43027  lib/skint/compile/srt\scmi.c
   109092  lib/skint/compile/srt\scmi.mvh
   17812  lib/skint/compile/srt\scmn.mvh
-  226588  lib/skint/compile/srt\scmrt.c
+  226696  lib/skint/compile/srt\scmrt.c
   2929  lib/skint/compile/srt\scmrt.h
   10065  lib/skint/compile/srt\scmrt.mvh
   101877  lib/skint/compile/clib\scheme/base.sld
@@ -60,7 +60,7 @@ files
   10373  lib/skint/compile/clib\scheme/r5rs.sld
   2428  lib/skint/compile/clib\scheme/complex.sld
   2015  lib/skint/compile/clib\scheme/r5rs-null.sld
-  24513  lib/skint/compile/clib\scheme/read.sld
+  25157  lib/skint/compile/clib\scheme/read.sld
   2590  lib/skint/compile/clib\scheme/time.sld
   3716  lib/skint/compile/clib\scheme/write.sld
   2560  lib/skint/compile/clib\scheme/box.sld
@@ -156,7 +156,7 @@ files
   638  target\rv64g-cross.mvt
   474  target\wcpl.mvt
   195506  wcpl\c.c
-  387419  wcpl\l.c
+  388335  wcpl\l.c
   151868  wcpl\p.c
   161467  wcpl\w.c
   1971  wcpl\c.h
