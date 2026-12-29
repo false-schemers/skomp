@@ -95,20 +95,31 @@ It is matched exactly, does not itself become a feature, and is not passed on to
 MARV. It is applied in order too, so `-D NTOWER -D full-numeric-tower` compiles
 with the tower.
 
-`-D NUNICODE` takes `full-unicode` out of the feature list. It is there for a
-later choice between a runtime with Unicode support and a smaller one for 8-bit
-text. That choice does not exist yet, so for now the option selects library code
-only: the predefined character sets of `(srfi 14)` hold Latin-1 characters, and
-its complements are taken within Latin-1. Strings still hold any Unicode
-character, `(scheme char)` still answers for all of them, and the Unicode tables
-are still in the program. The option is matched exactly, does not itself become a
-feature, is not passed on to MARV, and is applied in order.
+`-D NUNICODE` compiles a program whose characters are 8-bit ones, as they are in
+a Skint built without Unicode:
+
+- `full-unicode` is not in the feature list;
+- a character is a byte and a string is a sequence of bytes. The program reads and
+  writes text as the bytes it consists of, and does not decode UTF-8;
+- its source files are read as bytes too, so a character above ASCII in a UTF-8
+  source is as many characters of a string literal as it has bytes, and a byte
+  order mark is an error;
+- only ASCII letters have a case, and the character sets of `(srfi 14)` hold
+  characters up to 255;
+- on Windows, file names, command line arguments and environment variables are in
+  the ANSI code page.
+
+The program is smaller, as it has no Unicode tables, and faster where it works with
+strings. A character above 255 in it, such as `"\x3bb;"`, is an error at compile
+time, and so is `#\` followed by a character above ASCII; such a character is
+written as `#\xe9`. The option is matched exactly, does not itself become a feature,
+is not passed on to MARV, and is applied in order.
 
 ```sh
 skomp -o app app.scm                 # assumptions checked
 skomp -D NDEBUG -o app app.scm       # assumptions compiled away
 skomp -D NTOWER -o app app.scm       # no full numeric tower
-skomp -D NUNICODE -o app app.scm     # full-unicode is not a feature
+skomp -D NUNICODE -o app app.scm     # 8-bit characters
 skomp -D my-build -o app app.scm     # (cond-expand (my-build ...) ...)
 ```
 
@@ -225,9 +236,9 @@ Its `-L` and `-I` directories are **appended** to MARV's own defaults, which
 include `lib/`, `libs/` and `./` relative to the working directory; an interface
 file sitting in one of those would be preferred to skomp's. skomp tests for
 every name a compiled program can ask for -- `scmrt.mvh`, `scmi.mvh`,
-`scmn.mvh`, `dn.mvh`, `srtm.mvh`, and under `tower/` the two the full numeric
-tower adds -- and refuses rather than building against the wrong runtime
-headers.
+`scmn.mvh`, `dn.mvh`, `srtc.mvh`, `srtm.mvh`, the `srtc.mvh` under `unicode/`, and
+under `tower/` the two the full numeric tower adds -- and refuses rather than
+building against the wrong runtime headers.
 
 ## Finding its own files
 

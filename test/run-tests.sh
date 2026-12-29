@@ -145,20 +145,26 @@ else
   bad "two inputs are refused" "$(head -2 "$WORK/two.err")"
 fi
 
-# a .mvh in the working directory would shadow the runtime's own
-mkdir -p "$WORK/shadow/lib" && : > "$WORK/shadow/lib/scmrt.mvh"
+# a .mvh in the working directory would shadow the runtime's own; every
+# interface the runtime has is tried, as skomp has them in a list. [cco]
 HERE=$PWD
-if ( cd "$WORK/shadow" && "$HERE/$SKOMP" -o out "$HERE/test/t01-base.scm" ) \
-     > "$WORK/shadow.err" 2>&1; then
-  bad "a shadowing .mvh is refused" "it did not refuse"
-elif grep -q "would be used instead of my own" "$WORK/shadow.err"; then
+passed=
+for mvh in $(cd lib/skint/compile/srt && find . -name '*.mvh' | sed 's|^\./||'); do
+  rm -rf "$WORK/shadow"
+  mkdir -p "$WORK/shadow/lib/$(dirname "$mvh")" && : > "$WORK/shadow/lib/$mvh"
+  ( cd "$WORK/shadow" && "$HERE/$SKOMP" -n -o out "$HERE/test/t01-base.scm" ) \
+    > "$WORK/shadow.err" 2>&1 && passed="$passed $mvh"
+  grep -q "would be used instead of my own" "$WORK/shadow.err" ||
+    passed="$passed $mvh"
+done
+if [ -z "$passed" ]; then
   ok "a shadowing .mvh is refused"
 else
-  bad "a shadowing .mvh is refused" "$(head -2 "$WORK/shadow.err")"
+  bad "a shadowing .mvh is refused" "it did not refuse:$passed"
 fi
 
-# --version names all four parts
-if "$SKOMP" --version | grep -q "^skomp " &&
+# --version gives skomp's own version and names all four parts
+if "$SKOMP" --version | tr -d '\r' | grep -q '^skomp [0-9]*\.[0-9]*\.[0-9]*$' &&
    "$SKOMP" --version | grep -q "skint " &&
    "$SKOMP" --version | grep -q "marv " &&
    "$SKOMP" --version | grep -q "wcpl "; then
@@ -261,16 +267,17 @@ tower_is "a later -D full-numeric-tower brings it back" \
   "tower (1 1 1 1 1 0) exact" -D NTOWER -D full-numeric-tower
 
 # -D NUNICODE takes full-unicode away and does not become a feature; (srfi 14)
-# is the library that asks. [cco]
+# asks for it, and a character of the source, here a lambda, has two bytes. [cco]
 printf '%s\n' \
   '(import (scheme base) (scheme write) (srfi 14))' \
   '(define (has f) (if (memq f (features)) 1 0))' \
   '(cond-expand (full-unicode (display "unicode ")) (else (display "8-bit ")))' \
   '(display (map has (quote (full-unicode NUNICODE debug))))' \
-  '(display (if (char-set-contains? char-set:letter (integer->char 955)) " yes" " no"))' \
+  '(display (if (> (char-set-size char-set:letter) 256) " many" " few"))' \
+  "(display (string-length \"$(printf '\316\273')\"))" \
   '(newline)' > "$WORK/unicode.scm"
-for t in "unicode (1 0 1) yes:" "8-bit (0 0 1) no:-D NUNICODE" \
-         "unicode (1 0 1) yes:-D NUNICODE -D full-unicode"; do
+for t in "unicode (1 0 1) many1:" "8-bit (0 0 1) few2:-D NUNICODE" \
+         "unicode (1 0 1) many1:-D NUNICODE -D full-unicode"; do
   want=${t%%:*}; opts=${t#*:}; what="full-unicode with ${opts:-no option}"
   if "$SKOMP" $opts -o "$WORK/uni" "$WORK/unicode.scm" > "$WORK/uni.err" 2>&1 &&
      [ "$(runp "$WORK/uni" 2>&1 | tr -d '\r')" = "$want" ]; then
@@ -337,17 +344,24 @@ say "=== packaging ==="
 # marv's own lib/ is not shipped, which holds only while generated modules
 # name no system module but the ones the Scheme runtime brings: $scmrt,
 # $scmi, $dn -- a number and its text, which every program carries -- and
-# $srtm, whose implementation the compiler chooses.  A program compiled with
-# the full numeric tower names $utower as well, and takes it from the same
-# tree.
-sysmods=$("$SKOMP" -S -o "$WORK/sys.mvs" test/t03-srfi.scm >/dev/null 2>&1 &&
-          grep -o '(include system \$[a-z.]*)' "$WORK/sys.mvs" | sort -u)
+# $srtc and $srtm, whose implementations the compiler chooses: the Unicode one
+# is ($unicode $srtc) and that of the full numeric tower ($tower $srtm).  A
+# program compiled with the tower names ($tower $utower) as well.  All of them
+# are in the same tree.
+sysmods=$(for opts in "" "-D NTOWER -D NUNICODE"; do
+            "$SKOMP" $opts -S -o "$WORK/sys.mvs" test/t03-srfi.scm >/dev/null 2>&1 &&
+              grep -o '(include system [^)]*)' "$WORK/sys.mvs"
+          done | sort -u)
 unexpected=$(printf '%s\n' "$sysmods" |
-             grep -v -e '^(include system \$scmrt)$' -e '^(include system \$scmi)$' \
-                     -e '^(include system \$dn)$' -e '^(include system \$srtm)$' \
-                     -e '^(include system \$utower)$' |
+             grep -v -e '^(include system \$scm[rtin]*)$' \
+                     -e '^(include system \$dn)$' \
+                     -e '^(include system \(\$unicode \)\{0,1\}\$srtc)$' \
+                     -e '^(include system \(\$tower \)\{0,1\}\$srtm)$' \
+                     -e '^(include system \$tower \$utower)$' |
              grep -v '^$')
-if [ -z "$unexpected" ]; then
+if [ -z "$sysmods" ]; then
+  bad "generated modules name only the runtime's own" "no module was generated"
+elif [ -z "$unexpected" ]; then
   ok "generated modules name only the runtime's own"
 else
   bad "generated modules name only the runtime's own" "$unexpected" \
@@ -453,6 +467,107 @@ for src in test/tower/*.scm; do
     fi
   done
 done
+
+# ------------------------------------------------------------------ 8-bit
+say "=== 8-bit characters ==="
+
+# the programs in test/8bit are compiled with -D NUNICODE, and their oracles
+# are the output of a Skint built without OPT_UNICODE. [cco]
+for src in test/8bit/*.scm; do
+  name=$(basename "$src" .scm)
+  oracle="test/8bit/$name.oracle"
+  if [ ! -f "$oracle" ]; then skipt "8bit/$name" "no oracle"; continue; fi
+  for how in native towerless wasm; do
+    case $how in
+      native)    topt= ;;
+      towerless) topt="-D NTOWER" ;;
+      wasm)      topt="-t wcpl" ;;
+    esac
+    if [ $how = wasm ] && [ -z "$WASMRUN" ]; then
+      skipt "8bit/$name (wasm)" "neither wasmtime nor node is installed"
+      continue
+    fi
+    out="$WORK/8bit-$name.$how"
+    if ! "$SKOMP" -D NUNICODE $topt -o "$out" "$src" > "$out.cerr" 2>&1; then
+      bad "8bit/$name ($how compile)" "$(grep -v '^# ' "$out.cerr" | tail -3)"
+      continue
+    fi
+    # it writes files, so it runs in a directory of its own
+    mkdir -p "$out.dir"
+    ( cd "$out.dir" || exit 1
+      if [ $how = wasm ]; then run_wasm "$out"; else runp "$out"; fi ) \
+      > "$out.out" 2>&1
+    # -a, as the output is not text to every diff
+    if diff -aq <(tr -d '\r' < "$oracle") <(tr -d '\r' < "$out.out") >/dev/null; then
+      ok "8bit/$name ($how)"
+    else
+      bad "8bit/$name ($how output)" \
+          "$(diff -a <(tr -d '\r' < "$oracle") <(tr -d '\r' < "$out.out") | head -6)"
+    fi
+  done
+done
+
+# a source that is not UTF-8: a byte of it is a character
+printf '(import (scheme base) (scheme write))\n(write (map char->integer (string->list "a\351\240z")))\n' \
+  > "$WORK/latin.scm"
+if "$SKOMP" -D NUNICODE -o "$WORK/latin" "$WORK/latin.scm" > "$WORK/latin.err" 2>&1 &&
+   [ "$(runp "$WORK/latin" 2>&1)" = "(97 233 160 122)" ]; then
+  ok "a Latin-1 source is read as its bytes"
+else
+  bad "a Latin-1 source is read as its bytes" "$(head -2 "$WORK/latin.err")" \
+      "$(runp "$WORK/latin" 2>&1 | head -2)"
+fi
+
+# an argument and an environment variable have as many characters as bytes.
+# Windows converts both to the ANSI code page first, so this is not for it.
+printf '%s\n' \
+  '(import (scheme base) (scheme write) (scheme process-context))' \
+  '(write (map string-length (cons (get-environment-variable "SKOMPT")' \
+  '                                (cdr (command-line)))))' > "$WORK/args.scm"
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) skipt "arguments are bytes" "Windows has them in its code page" ;;
+  *)
+    lam=$(printf '\316\273')
+    if "$SKOMP" -D NUNICODE -o "$WORK/args" "$WORK/args.scm" > "$WORK/args.err" 2>&1 &&
+       [ "$(SKOMPT="$lam$lam" "$WORK/args" "a$lam" "" 2>&1)" = "(4 3 0)" ]; then
+      ok "arguments are bytes"
+    else
+      bad "arguments are bytes" "$(head -2 "$WORK/args.err")"
+    fi ;;
+esac
+
+# a character that is not an 8-bit one is refused at compile time...
+refused_8bit() {   # $1 = what is tested, $2 = the message, $3 = the program
+  printf '(import (scheme base) (scheme write))\n%b\n' "$3" > "$WORK/wide.scm"
+  if "$SKOMP" -D NUNICODE -o "$WORK/wide" "$WORK/wide.scm" > "$WORK/wide.err" 2>&1; then
+    bad "$1" "it compiled"
+  elif tr -d '\r' < "$WORK/wide.err" | grep -aq "$2"; then
+    ok "$1"
+  else
+    bad "$1" "$(grep -v '^# ' "$WORK/wide.err" | head -3)"
+  fi
+}
+refused_8bit "a wide character is refused" "not an 8-bit one" \
+  '(display "\\x3bb;")'
+refused_8bit "a wide character after #\\ is refused where it is" "wide.scm:2:" \
+  '(display #\\\0316\0273)'
+
+# ...and by integer->char when the program runs
+printf '%s\n' \
+  '(import (scheme base) (scheme write))' \
+  '(write (char->integer (integer->char 255)))' \
+  '(write (integer->char (string->number "256")))' > "$WORK/i2c.scm"
+if ! "$SKOMP" -D NUNICODE -o "$WORK/i2c" "$WORK/i2c.scm" > "$WORK/i2c.err" 2>&1; then
+  bad "integer->char stops at 255 (compile)" "$(head -2 "$WORK/i2c.err")"
+else
+  runp "$WORK/i2c" > "$WORK/i2c.out" 2>&1; code=$?
+  if [ $code -eq 1 ] && grep -q "not a valid character code: 256" "$WORK/i2c.out" &&
+     grep -q "^255" "$WORK/i2c.out"; then
+    ok "integer->char stops at 255"
+  else
+    bad "integer->char stops at 255" "exit $code" "$(head -2 "$WORK/i2c.out")"
+  fi
+fi
 
 say ""
 say "pass: $pass  fail: $fail  skip: $skip"

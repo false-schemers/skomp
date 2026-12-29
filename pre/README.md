@@ -41,7 +41,7 @@ target descriptions are read by the compiler's output.
 
 | part | version |
 |---|---|
-| skint | 0.8.7 (`cc6181d`, 29 Dec 2026) |
+| skint | 0.8.7 (`13f073d`, 29 Dec 2026) |
 | marv | `6c4becd`, 26 Nov 2026 |
 | wcpl | `d3b77a9`, 27 Dec 2026 |
 
@@ -62,8 +62,8 @@ services the importer has, so it carries two guards instead, for the two ways it
 can be wrong:
 
   * a host that **lacks** one of the optional parts -- an older skint has no
-    `$dn`, an older one still no `$srtm` or `srt/tower/` -- is handled by taking
-    each of those only when it is there, and saying either way which it took;
+    `$srtc`, an older one no `$dn`, or no `$srtm` and `srt/tower/` -- is handled
+    by taking each of those only when it is there, and saying either way which it took;
   * a host that **has** a part the list does not know about is caught by a
     check: every module named by an `(include system ...)` form in
     `cups-dsmarv.scm` must have both its adapter and its interface among the
@@ -89,7 +89,7 @@ Four things are left out on purpose:
   * **skint's `lib/srfi` and `lib/mask.slm`** — `clib/` is complete, and the
     compiled world is not the interpreter's.
   * **marv's `lib/`** — across every program compiled so far, generated modules
-    name as system modules only `$scmrt`, `$scmi`, `$dn` and `$srtm`, with
+    name as system modules only `$scmrt`, `$scmi`, `$dn`, `$srtc` and `$srtm`, with
     `$utower` as well when the full numeric tower is compiled in, and all of
     them come from the compiler's own `srt/`. If the code generator ever emits
     another `(include system ...)`, that library has to be imported too;

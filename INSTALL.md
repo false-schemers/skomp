@@ -71,8 +71,8 @@ cc -O2 -DNDEBUG -o skomp skomp.c
 Notes on the flags:
 
 - `-D OPT_TOWER` and `-D OPT_UNICODE` are **not optional** for the hosted
-  interpreter. The compiled runtime's strings are arrays of Unicode codepoints,
-  so an ASCII host would read a multi-byte literal in a source file as several
+  interpreter. The strings of a compiled program are Unicode unless `-D NUNICODE`
+  is given, so an ASCII host would read a multi-byte literal in a source file as several
   characters and compile a different program; and the code generator carries
   32-bit constants that want exact arithmetic. `OPT_ENHTTY` is not used: skomp
   never enters a REPL, and `opt/n_enhtty.*` is not imported.

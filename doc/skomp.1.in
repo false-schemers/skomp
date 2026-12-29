@@ -57,13 +57,15 @@ half keeps its own default.
 Add \fIFEATURE\fR to the features the program is compiled against, which is
 what SRFI 138's \fB\-D\fR means; \fBcond\-expand\fR in the program and in
 every library it imports is answered from that list.  The default list is
-\fB(r7rs skint full\-unicode debug)\fR, and \fBdebug\fR is what makes
+\fB(r7rs skint full\-unicode debug full\-numeric\-tower)\fR, and \fBdebug\fR is what makes
 \fB(srfi 145)\fR's \fBassume\fR check its expression rather than elide it.
-.B NDEBUG
-is the one name that takes something away instead of adding it: it drops
+Three names take something away instead of adding it.  \fBNDEBUG\fR drops
 \fBdebug\fR, so the assumptions compile away, and it is passed on to MARV as
 \fB\-D NDEBUG\fR so that the runtime's C is compiled with \fBNDEBUG\fR too.
-It is matched exactly, as C spells it, and does not itself become a feature.
+\fBNTOWER\fR drops \fBfull\-numeric\-tower\fR: the program has only fixnums
+and flonums.  \fBNUNICODE\fR drops \fBfull\-unicode\fR: a character is a byte,
+and text is read and written as the bytes it consists of.
+They are matched exactly and do not themselves become features.
 Names are applied in the order written; a feature name is written with
 letters, digits and \fB\-_.+?!:\fR.
 .TP

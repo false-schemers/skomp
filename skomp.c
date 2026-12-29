@@ -36,7 +36,12 @@
 #include <stdarg.h>
 #include "skomp_src.h"
 
-#define SKOMP_VERSION "0.1.0"
+/* skomp's own version, and the only place it is written: --version prints
+ * it, and the Makefile takes it from here for the man page, so it stays on
+ * one line in this form.  It began as the version of the skint imported when
+ * it was set, and goes its own way from there; which skint, marv and wcpl are
+ * inside is in skomp_src.h.  [cco] */
+#define SKOMP_VERSION "0.8.7"
 
 #define MAXPATH 1024
 #define MAXCMD  8192
@@ -524,12 +529,12 @@ static void dir_discard(const char *dir)
  *
  * The names are every interface a compiled program can name, under each of
  * the three prefixes: $scmrt, $scmi and $scmn, $dn -- a number and its text,
- * which every program carries -- $srtm, whose implementation the compiler
- * chooses, and under tower/ the two the full numeric tower adds.  A module
- * named ($tower $srtm) is the relative path tower/srtm.mvh, so that is the
- * name to look for, not a bare one.  [cco] This list has fallen behind twice,
- * once when $srtm arrived and once when $dn did, and nothing noticed, because
- * test/ plants only one of the names.
+ * which every program carries -- $srtc and $srtm, whose implementations the
+ * compiler chooses, under unicode/ the other $srtc, and under tower/ the two
+ * the full numeric tower adds.  A module named ($tower $srtm) is the relative
+ * path tower/srtm.mvh, so that is the name to look for, not a bare one.
+ * [cco] test/ plants every interface of the runtime, so that a new one cannot
+ * be forgotten here.
  *
  * This is cheap to rule out and skomp is the part that can: one fopen per
  * name, no directory reading. */
@@ -538,10 +543,13 @@ static int cwd_shadows(void)
   static const char *names[] = {
     "lib/scmrt.mvh",  "lib/scmi.mvh",  "lib/scmn.mvh",  "lib/dn.mvh",
     "lib/srtm.mvh",   "lib/tower/srtm.mvh",   "lib/tower/utower.mvh",
+    "lib/srtc.mvh",   "lib/unicode/srtc.mvh",
     "libs/scmrt.mvh", "libs/scmi.mvh", "libs/scmn.mvh", "libs/dn.mvh",
     "libs/srtm.mvh",  "libs/tower/srtm.mvh",  "libs/tower/utower.mvh",
+    "libs/srtc.mvh",  "libs/unicode/srtc.mvh",
     "scmrt.mvh",      "scmi.mvh",      "scmn.mvh",      "dn.mvh",
     "srtm.mvh",       "tower/srtm.mvh",       "tower/utower.mvh",
+    "srtc.mvh",       "unicode/srtc.mvh",
     NULL
   };
   int i;
@@ -1026,7 +1034,7 @@ int main(int argc, char **argv)
      "  -O, --optimize=LEVEL         Optimization level for the whole pipeline (0, 1, 2, or 3)\n"
      "  -D, --define=FEATURE         Add a cond-expand feature; -D NDEBUG drops debug,\n"
      "                               -D NTOWER drops the full numeric tower,\n"
-     "                               -D NUNICODE drops full-unicode\n"
+     "                               -D NUNICODE makes characters 8-bit\n"
      "  -A, --append-libdir=DIR      Append a Scheme library search directory\n"
      "  -I, --prepend-libdir=DIR     Prepend a Scheme library search directory\n"
      "  -P, --stack-pages=N          Root stack size in pages of 64K 8-byte words (default 128)\n"

@@ -59,7 +59,7 @@ is and where it stops is documented in
 The hosted `skint` is built with `OPT_TOWER` and `OPT_UNICODE`, and these are
 not options:
 
-  * the runtime's strings are arrays of codepoints, so an ASCII host would read
+  * a program's characters are Unicode by default, so an ASCII host would read
     a multi-byte literal in a source file as several characters and compile a
     different program;
   * the code generator carries 32-bit constants and a `2^30` fixnum modulus,
@@ -76,10 +76,10 @@ Unless `-c` or `-M` is given it then runs the target's own compiler to produce
 an executable.
 
 Generated modules name the runtime's own system modules -- `$scmrt`, `$scmi`,
-`$dn` for a number and its text, and `$srtm`, whose implementation the compiler
-chooses, with `$utower` as well when the full numeric tower is compiled in --
-and MARV resolves them all to `lib/skint/compile/srt/`, which skomp passes as
-`-L` and `-I`.
+`$dn` for a number and its text, and `$srtc` for characters and `$srtm` for
+arithmetic, whose implementations the compiler chooses, with `$utower` as well
+when the full numeric tower is compiled in -- and MARV resolves them all to
+`lib/skint/compile/srt/`, which skomp passes as `-L` and `-I`.
 That directory holds the Scheme runtime: the heap and collector, the printer,
 the ports, and the helpers the generated instructions call. It belongs to the
 compiler rather than to MARV, because the two agree on the object layout bit for

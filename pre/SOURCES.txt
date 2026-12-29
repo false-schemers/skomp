@@ -5,7 +5,7 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: cc6181d
+  commit: 13f073d
   date: 2026-12-29
   dirty: no
 
@@ -26,7 +26,7 @@ files
   8492  skint\k.c
   190051  skint\i.c
   92420  skint\n.c
-  117600  skint\t.c
+  117726  skint\t.c
   6791  skint\s.h
   62737  skint\i.h
   1902  skint\k.h
@@ -36,27 +36,32 @@ files
   8848  skint/opt\n_tower.h
   70517  skint/opt\n_unicode.c
   2655  skint/opt\n_unicode.h
-  7845  lib/skint/compile.sld
-  20746  lib/skint/compile/README.md
+  8386  lib/skint/compile.sld
+  21945  lib/skint/compile/README.md
   62802  lib/skint\compile/cups-base.scm
   5789  lib/skint\compile/cups-signatures.scm
   59680  lib/skint\compile/cups-passes.scm
-  25403  lib/skint\compile/cups-front.scm
-  265277  lib/skint\compile/cups-dsmarv.scm
-  36356  lib/skint/compile/srt\scmi.c
-  95755  lib/skint/compile/srt\scmi.mvh
-  17812  lib/skint/compile/srt\scmn.mvh
-  220703  lib/skint/compile/srt\scmrt.c
-  4358  lib/skint/compile/srt\scmrt.h
-  10333  lib/skint/compile/srt\scmrt.mvh
+  31770  lib/skint\compile/cups-front.scm
+  266332  lib/skint\compile/cups-dsmarv.scm
+  36170  lib/skint/compile/srt\scmi.c
+  95517  lib/skint/compile/srt\scmi.mvh
+  17269  lib/skint/compile/srt\scmn.mvh
+  156079  lib/skint/compile/srt\scmrt.c
+  3480  lib/skint/compile/srt\scmrt.h
+  9476  lib/skint/compile/srt\scmrt.mvh
   19440  lib/skint/compile/srt\dn.c
   2085  lib/skint/compile/srt\dn.h
   924  lib/skint/compile/srt\dn.mvh
-  29430  lib/skint/compile/srt\srtm.c
+  29440  lib/skint/compile/srt\srtm.c
   2604  lib/skint/compile/srt\srtm.h
   25190  lib/skint/compile/srt\srtm.mvh
+  9694  lib/skint/compile/srt\srtc.c
+  4445  lib/skint/compile/srt\srtc.h
+  1612  lib/skint/compile/srt\srtc.mvh
+  66126  lib/skint/compile/srt/unicode\srtc.c
+  1981  lib/skint/compile/srt/unicode\srtc.mvh
   17105  lib/skint/compile/srt\utower.h
-  80300  lib/skint/compile/srt/tower\srtm.c
+  80294  lib/skint/compile/srt/tower\srtm.c
   52620  lib/skint/compile/srt/tower\srtm.mvh
   210925  lib/skint/compile/srt/tower\utower.c
   953  lib/skint/compile/srt/tower\utower.mvh
@@ -71,7 +76,7 @@ files
   10373  lib/skint/compile/clib\scheme/r5rs.sld
   3892  lib/skint/compile/clib\scheme/complex.sld
   2015  lib/skint/compile/clib\scheme/r5rs-null.sld
-  25413  lib/skint/compile/clib\scheme/read.sld
+  26002  lib/skint/compile/clib\scheme/read.sld
   2590  lib/skint/compile/clib\scheme/time.sld
   3716  lib/skint/compile/clib\scheme/write.sld
   2560  lib/skint/compile/clib\scheme/box.sld

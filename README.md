@@ -67,6 +67,7 @@ $ skomp -M build -o app app.scm        # a self-contained build directory
 $ skomp app.scm                        # -o is optional: app, or app.exe
 $ skomp -D NDEBUG -o app app.scm       # compile the (srfi 145) assumptions away
 $ skomp -D NTOWER -o app app.scm       # compile without the full numeric tower
+$ skomp -D NUNICODE -o app app.scm     # compile with 8-bit characters
 ```
 
 `-I DIR` and `-A DIR` add directories where your own `.sld` libraries live,
@@ -84,7 +85,7 @@ a standalone executable rather than an interpreter. It is documented in full in
     ratios and exact complex numbers. Fixnums are 30 bit and flonums are doubles
   * with `-D NTOWER` there are only fixnums and flonums, and an exact literal that
     is not a fixnum is reported at compile time rather than rounded
-  * strings are sequences of Unicode codepoints
+  * strings are sequences of Unicode codepoints, or of bytes with `-D NUNICODE`
   * `(scheme eval)`, `(scheme load)` and `(scheme repl)` are not provided, and
     an import of one fails as unprovided
   * with `-D NTOWER`, `(scheme complex)` is a shadow over reals; the two

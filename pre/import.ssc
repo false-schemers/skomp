@@ -326,6 +326,18 @@
        (say "  took the swappable math module srt/srtm.{c,h,mvh}")]
       [else
        (say "  no srt/srtm.h here: this host has no swappable math module")])
+    ;; $srtc comes in two implementations like $srtm, and its Unicode one is in
+    ;; unicode/, brought by a call of its own for the reason tower/ is.
+    (cond
+      [(file-exists? (path-join csrc "srt/srtc.c"))
+       (bring-all! csrc "lib/skint/compile/srt"
+                   '("srt/srtc.c" "srt/srtc.h" "srt/srtc.mvh"))
+       (bring-all! (path-join csrc "srt/unicode")
+                   "lib/skint/compile/srt/unicode"
+                   '("srtc.c" "srtc.mvh"))
+       (say "  took the characters, srt/srtc.{c,h,mvh} and srt/unicode/")]
+      [else
+       (say "  no srt/srtc.c here: this host has one kind of characters")])
     (cond
       [(file-exists? (path-join csrc "srt/tower/utower.c"))
        (bring-all! csrc "lib/skint/compile/srt" '("srt/utower.h"))
@@ -355,8 +367,8 @@
       (say "  derived " (length rels) " shadow libraries from cups-front.scm")))
 
   ;; ---- marv: the assembler.  Its own lib/ and srt/ are not needed: every
-  ;; system module a compiled program names -- $scmrt, $scmi, $dn, $srtm and,
-  ;; with the tower, $utower -- comes from the compiler's own srt/ above.
+  ;; system module a compiled program names -- $scmrt, $scmi, $dn, $srtc, $srtm
+  ;; and, with the tower, $utower -- comes from the compiler's own srt/ above.
   (bring-all! marv-dir "marv"
               '("m.c" "r.c" "v.c" "a.c" "m.h" "r.h" "v.h" "a.h"))
   (bring-all! marv-dir "target"

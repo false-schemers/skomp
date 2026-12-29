@@ -235,6 +235,9 @@
 (define (make-shadow-sld-environment)
   (define base (make-sld-environment *root-name-registry*))
   (define cache '()) ; alist: shadowed listname -> location of its library
+  ;; the features the libraries in the cache were expanded against: a
+  ;; library is another one under other features [cco]
+  (define cache-features #f)
   ;; A shadowed name is served from clib/ and from nowhere else.  This
   ;; used to fall through to fetch-library, which re-expanded the HOST's
   ;; own source for the name against this environment -- correct often
@@ -280,6 +283,10 @@
                          (set! cache (cons (cons id loc) cache))
                          loc)))]))
   (define (env id at)
+    (let ([fs (cp-features-expanded)])
+      (unless (equal? fs cache-features)
+        (set! cache-features fs)
+        (set! cache '())))
     (cond [(and (memq at '(ref peek)) (member id *dropped-library-names*))
            #f]
           [(and (memq at '(ref peek)) (member id *shadow-library-names*))
@@ -321,7 +328,7 @@
 ;; layers agreeing.  A character IS a code point: strings are arrays of
 ;; them, the reader and writer carry them, and string->utf8 and
 ;; utf8->string are the srt's own conversions.  The classification and
-;; case operations read the Unicode tables in scmrt.c rather than
+;; case operations read the Unicode tables in $srtc rather than
 ;; testing ASCII ranges, so char-upcase, char-whitespace? and
 ;; string-ci=? answer for the whole repertoire.  And the OS boundary
 ;; carries them: file names, environment names and values go through
@@ -330,7 +337,11 @@
 ;; beneficiaries; those branches used to be dead.
 ;;
 ;; argv is the one place that does not carry Unicode on Windows, which
-;; is also true of Skint; see the note at the OS boundary in scmrt.c.
+;; is also true of Skint; see the note at the OS boundary in $srtc.
+;;
+;; Without `full-unicode` a program has 8-bit characters, and all of that
+;; is as in a Skint built without OPT_UNICODE: ds-srtc-includes picks the
+;; other $srtc, and the sources are read as bytes, below. [cco]
 ;;
 ;; The tower features stay unclaimed: no full numeric tower, no
 ;; C99/XSI math.
@@ -386,6 +397,138 @@
 ;; environment), and set! on the core binding is denied by Skint's
 ;; identifier-access rules.
 
+;; A program of 8-bit characters is read from its files as bytes, one
+;; character each, for that is how it will see any other text: the two
+;; bytes of an e-acute in a UTF-8 source are a string of two characters,
+;; "\xe9;" is a string of one, and #\ before the two bytes is an error.
+;; Skint without OPT_UNICODE reads its programs so by itself.
+;;
+;; A host with Unicode would read the characters from 128 up by their
+;; Unicode classes, and some are letters or spaces.  So it is given
+;; stand-ins, code points D880 to D8FF: they belong to no class, and are
+;; not Scheme characters, so no source has them.  The bytes are put back
+;; in the forms it has read. [cco]
+(define *cp-stand-in* #xD800)
+
+(define (cp-full-unicode?)
+  (and (memq 'full-unicode (cp-features)) #t))
+
+;; the text of a source file with its stand-ins, or #f if it needs none.
+;; The CR of a CR LF is left out where the host's own text files do that.
+;; Nothing is assumed about the encoding, so a UTF-8 byte order mark is
+;; three characters like any others, and the reader refuses them.
+(define (cp-source-text filepath)
+  (define ip (open-binary-input-file filepath))
+  (define op (open-output-string))
+  (define crlf? (char=? (directory-separator) #\\))
+  (define high? #f)
+  (define (put b)
+    (cond [(< b 128) (write-char (integer->char b) op)]
+          [else (set! high? #t)
+                (write-char (integer->char (+ *cp-stand-in* b)) op)]))
+  (let loop ([b (read-u8 ip)])
+    (unless (eof-object? b)
+      (unless (and crlf? (eqv? b 13) (eqv? (peek-u8 ip) 10)) (put b))
+      (loop (read-u8 ip))))
+  (close-input-port ip)
+  (and high? (get-output-string op)))
+
+;; a form fresh from the reader, with the bytes in place of the stand-ins
+(define (cp-source-bytes! x)
+  (define (stand-in? c)
+    (<= *cp-stand-in* (char->integer c) (+ *cp-stand-in* 255)))
+  (define (fix c)
+    (if (stand-in? c)
+        (integer->char (- (char->integer c) *cp-stand-in*))
+        c))
+  (define (fix-string s)
+    (list->string (map fix (string->list s))))
+  (let walk ([x x])
+    (cond [(pair? x)
+           (let loop ([p x])
+             (set-car! p (walk (car p)))
+             (if (pair? (cdr p))
+                 (loop (cdr p))
+                 (set-cdr! p (walk (cdr p)))))
+           x]
+          [(string? x) (fix-string x)]
+          [(symbol? x)
+           (let ([s (symbol->string x)])
+             (if (ormap stand-in? (string->list s))
+                 (string->symbol (fix-string s))
+                 x))]
+          [(char? x) (fix x)]
+          [(vector? x)
+           (let loop ([i 0])
+             (when (< i (vector-length x))
+               (vector-set! x i (walk (vector-ref x i)))
+               (loop (+ i 1))))
+           x]
+          [(box? x) (set-box! x (walk (unbox x))) x]
+          [else x])))
+
+;; Skint says where in a file a read error is; ip reads from text and not
+;; from the file, so this says it, in the same form.  The column is counted
+;; in bytes.  The line is quoted through utf8->string because the message
+;; is a string of the host, which writes it back as the bytes it was; a
+;; byte that is no part of a UTF-8 character has no such string, and shows
+;; as the host's replacement character.
+(define (cp-source-error x ip text filepath)
+  (define at
+    (let loop ([left 0])
+      (if (eof-object? (read-char ip))
+          (- (string-length text) left)
+          (loop (+ left 1)))))
+  (define line-start
+    (let loop ([i at])
+      (if (or (= i 0) (char=? (string-ref text (- i 1)) #\newline))
+          i
+          (loop (- i 1)))))
+  (define line-end
+    (let loop ([i at])
+      (if (or (= i (string-length text))
+              (char=? (string-ref text i) #\newline))
+          i
+          (loop (+ i 1)))))
+  (define line
+    (utf8->string
+      (apply bytevector
+        (map (lambda (c)
+               (let ([n (char->integer c)])
+                 (if (< n 128) n (- n *cp-stand-in*))))
+             (string->list (substring text line-start line-end))))))
+  (define line-number
+    (let loop ([i 0] [n 1])
+      (cond [(= i line-start) n]
+            [(char=? (string-ref text i) #\newline) (loop (+ i 1) (+ n 1))]
+            [else (loop (+ i 1) n)])))
+  (define before
+    (string-map (lambda (c) (if (char=? c #\tab) c #\space))
+      (substring text line-start at)))
+  (apply read-error ip
+    (string-append filepath ":" (number->string line-number) ":"
+      (number->string (string-length before)) ": "
+      (error-object-message x) "\n" line "\n"
+      before "^")
+    (error-object-irritants x)))
+
+;; the source-file-reader for such a program, over the host's own one
+(define (cp-byte-source-reader read-file)
+  (lambda (filepath ci?)
+    (let ([text (cp-source-text filepath)])
+      (if (not text)
+          (read-file filepath ci?)
+          (let ([ip (open-input-string text)])
+            (when ci? (set-port-fold-case! ip #t))
+            (define (next)
+              (guard (x [(read-error? x)
+                         (cp-source-error x ip text filepath)])
+                (read-code-sexp ip)))
+            (let loop ([x (next)] [xs '()])
+              (if (eof-object? x)
+                  (reverse xs)
+                  (loop (next) (cons (cp-source-bytes! x) xs)))))))))
+
 (define (program-module-name ifile)
   (string->symbol (path-strip-extension (path-strip-directory ifile))))
 
@@ -393,9 +536,16 @@
 ;; Reading is the only part that differs between them, so it is the only
 ;; part this dispatches on: the environment, the global-name prefix and
 ;; the feature set are shared.  A filename is opened as given -- the
-;; caller.s working directory decides what it means. [cco]
+;; caller.s working directory decides what it means.  Only a file can be
+;; read as bytes: a port and a list have the host's characters. [cco]
+(define (cp-byte-sources?)
+  (and *host-unicode?* (not (cp-full-unicode?))))
+
 (define (for-each-program-form src proc)
-  (cond [(string? src)
+  (cond [(and (string? src) (cp-byte-sources?))
+         (with-current-file src
+           (lambda () (for-each proc (read-file-sexps src #f))))]
+        [(string? src)
          ;; Opened exactly as given: the caller.s working directory
          ;; decides what the name means, as it would for any other
          ;; tool.  NOT call-with-current-input-file, which resolves
@@ -457,6 +607,10 @@
             [(val-builtin? hval) (emit-core! (xpand #f x env))]
             [else (emit-core! (xpand-call hval (cdr x) env))]))
         (emit-core! (xpand #f x env))))
-  (parameterize ([features (cp-features-expanded)])
+  (parameterize ([features (cp-features-expanded)]
+                 [source-file-reader
+                  (if (cp-byte-sources?)
+                      (cp-byte-source-reader (source-file-reader))
+                      (source-file-reader))])
     (for-each (lambda (src) (for-each-program-form src expand-top)) ifiles))
   (cons 'begin (reverse cores)))
