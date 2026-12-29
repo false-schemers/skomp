@@ -1,0 +1,32 @@
+car 1 scmrt: argument is not a pair: 5
+cdr 1 scmrt: argument is not a pair: ()
+set-car 1 scmrt: argument is not a pair: "s"
+length 1 scmrt: argument is not a list: (1 . 2)
+list-ref 1 scmrt: argument is not an index in range: 5
+vector-ref 1 scmrt: argument is not an index in range: 2
+vector-ref-type 1 scmrt: argument is not a vector: (1)
+vector-set 1 scmrt: argument is not an index in range: -1
+make-vector 1 scmrt: argument is not a valid length: -1
+string-ref 1 scmrt: argument is not an index in range: 3
+string-length 1 scmrt: argument is not a string: abc
+string-set 1 scmrt: argument is not a character: 5
+string-append 1 scmrt: argument is not a string: 5
+list-to-string 1 scmrt: argument is not a character: 1
+bytevector-ref 1 scmrt: argument is not an index in range: 1
+bytevector-set 1 scmrt: argument is not a byte: 256
+symbol-to-string 1 scmrt: argument is not a symbol: "a"
+char-upcase 1 scmrt: argument is not a character: 65
+integer-to-char 1 scmrt: argument is not a valid character code: -1
+unbox 1 scmrt: argument is not a box, cell, or promise: 5
+add 1 scmrt: argument is not a number: a
+less 1 scmrt: argument is not a number: "1"
+sqrt 1 scmrt: argument is not a number: a
+quotient 1 scmrt: argument is not a nonzero divisor: 0
+fx-add 1 scmrt: argument is not a fixnum: 1.5
+fl-add 1 scmrt: argument is not a flonum: 1
+write-char 1 scmrt: argument is not a port: 5
+read-char 1 scmrt: argument is not a port: port
+not-a-procedure 1 scmrt: argument is not a procedure: 5
+too-few 1 scmrt: arity error: closure called with 1 argument(s), expected 2
+too-many 1 scmrt: arity error: closure called with 2 argument(s), expected 1
+apply 1 scmrt: argument is not a list: (1 . 2)

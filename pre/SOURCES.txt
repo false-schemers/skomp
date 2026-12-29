@@ -5,8 +5,8 @@ Written by pre/import.ssc.  Do not edit.
 
 skint
   path: ..\skint
-  commit: 33766f6
-  date: 2026-12-27
+  commit: 59b09b2
+  date: 2026-12-29
   dirty: no
 
 marv
@@ -22,35 +22,35 @@ wcpl
   dirty: no
 
 files
-  60121  skint\s.c
-  8320  skint\k.c
-  185700  skint\i.c
-  90460  skint\n.c
-  117565  skint\t.c
+  59202  skint\s.c
+  8492  skint\k.c
+  190051  skint\i.c
+  92420  skint\n.c
+  117600  skint\t.c
   6791  skint\s.h
-  62643  skint\i.h
-  1866  skint\k.h
-  29276  skint\n.h
-  39557  skint/opt\i_tower.c
-  338772  skint/opt\n_tower.c
+  62737  skint\i.h
+  1902  skint\k.h
+  30094  skint\n.h
+  39762  skint/opt\i_tower.c
+  344946  skint/opt\n_tower.c
   8848  skint/opt\n_tower.h
-  68134  skint/opt\n_unicode.c
-  2411  skint/opt\n_unicode.h
-  7801  lib/skint/compile.sld
-  19088  lib/skint/compile/README.md
-  57220  lib/skint\compile/cups-base.scm
-  5440  lib/skint\compile/cups-signatures.scm
-  58871  lib/skint\compile/cups-passes.scm
+  70517  skint/opt\n_unicode.c
+  2655  skint/opt\n_unicode.h
+  7845  lib/skint/compile.sld
+  20746  lib/skint/compile/README.md
+  62802  lib/skint\compile/cups-base.scm
+  5789  lib/skint\compile/cups-signatures.scm
+  59680  lib/skint\compile/cups-passes.scm
   24262  lib/skint\compile/cups-front.scm
-  229724  lib/skint\compile/cups-dsmarv.scm
-  43027  lib/skint/compile/srt\scmi.c
-  109092  lib/skint/compile/srt\scmi.mvh
+  250127  lib/skint\compile/cups-dsmarv.scm
+  45684  lib/skint/compile/srt\scmi.c
+  118918  lib/skint/compile/srt\scmi.mvh
   17812  lib/skint/compile/srt\scmn.mvh
-  226696  lib/skint/compile/srt\scmrt.c
-  2929  lib/skint/compile/srt\scmrt.h
-  10065  lib/skint/compile/srt\scmrt.mvh
-  101877  lib/skint/compile/clib\scheme/base.sld
-  2213  lib/skint/compile/clib\scheme/case-lambda.sld
+  237834  lib/skint/compile/srt\scmrt.c
+  3046  lib/skint/compile/srt\scmrt.h
+  10405  lib/skint/compile/srt\scmrt.mvh
+  103381  lib/skint/compile/clib\scheme/base.sld
+  2538  lib/skint/compile/clib\scheme/case-lambda.sld
   9258  lib/skint/compile/clib\scheme/char.sld
   10551  lib/skint/compile/clib\scheme/cxr.sld
   3695  lib/skint/compile/clib\scheme/file.sld
@@ -60,7 +60,7 @@ files
   10373  lib/skint/compile/clib\scheme/r5rs.sld
   2428  lib/skint/compile/clib\scheme/complex.sld
   2015  lib/skint/compile/clib\scheme/r5rs-null.sld
-  25157  lib/skint/compile/clib\scheme/read.sld
+  25413  lib/skint/compile/clib\scheme/read.sld
   2590  lib/skint/compile/clib\scheme/time.sld
   3716  lib/skint/compile/clib\scheme/write.sld
   2560  lib/skint/compile/clib\scheme/box.sld
@@ -82,14 +82,14 @@ files
   15213  lib/skint/compile/clib\srfi/134.sld
   11134  lib/skint/compile/clib\srfi/141.sld
   19635  lib/skint/compile/clib\srfi/158.sld
-  55417  lib/skint/compile/clib\srfi/14.sld
+  55273  lib/skint/compile/clib\srfi/14.sld
   426  lib/skint/compile/clib\srfi/219.sld
   16354  lib/skint/compile/clib\srfi/69.sld
-  4351  lib/skint/compile/clib\srfi/60.sld
+  4401  lib/skint/compile/clib\srfi/60.sld
   10412  lib/skint/compile/clib\skint/ivset.sld
-  16189  lib/skint/compile/clib\skint/fx.sld
-  15447  lib/skint/compile/clib\skint/fl.sld
-  5067  lib/skint/compile/clib\srfi/143.sld
+  14621  lib/skint/compile/clib\skint/fx.sld
+  15697  lib/skint/compile/clib\skint/fl.sld
+  5135  lib/skint/compile/clib\srfi/143.sld
   22352  lib/skint/compile/clib\srfi/128.sld
   45901  lib/skint/compile/clib\srfi/116.sld
   7256  lib/skint/compile/clib\srfi/125.sld

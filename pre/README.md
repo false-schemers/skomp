@@ -41,9 +41,9 @@ target descriptions are read by the compiler's output.
 
 | part | version |
 |---|---|
-| skint | 0.8.6 (`219290d`, 26 Nov 2026) |
+| skint | 0.8.7 (`59b09b2`, 29 Dec 2026) |
 | marv | `6c4becd`, 26 Nov 2026 |
-| wcpl | `c1af82f`, 26 Nov 2026 |
+| wcpl | `d3b77a9`, 27 Dec 2026 |
 
 MARV and WCPL carry no version string of their own, so the commit is the
 version. `pre/SOURCES.txt` holds what the last import actually took.

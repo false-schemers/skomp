@@ -238,6 +238,46 @@ else
   bad "a -D name that needs quoting is refused" "$(head -2 "$WORK/dbad.err")"
 fi
 
+# ------------------------------------------------------------------ errors
+say "=== errors ==="
+
+# A primitive given a wrong argument reports it and exits with 1; it never
+# crashes and never goes on with a wrong value.  One program holds all the
+# cases, each named by its argument; the oracle has the name, the exit code
+# and the message of each, less the address in an arity error, which every C
+# library prints in its own way. [cco]
+if ! "$SKOMP" -o "$WORK/wrong" test/errors/wrong-arguments.scm \
+     > "$WORK/wrong.cerr" 2>&1; then
+  bad "wrong arguments are reported (compile)" "$(head -3 "$WORK/wrong.cerr")"
+else
+  [ -x "$WORK/wrong" ] || cp "$WORK/wrong.exe" "$WORK/wrong"
+  for n in $("$WORK/wrong" names | tr -d '\r'); do
+    msg=$("$WORK/wrong" "$n" 2>&1); code=$?
+    printf '%s %s %s\n' "$n" "$code" "$(printf '%s' "$msg" | tr -d '\r' | tr '\n' ' ')"
+  done | sed 's/closure [^ ]* called/closure called/' > "$WORK/wrong.out"
+  if diff -q <(tr -d '\r' < test/errors/wrong-arguments.oracle) "$WORK/wrong.out" \
+       >/dev/null; then
+    ok "wrong arguments are reported ($(wc -l < "$WORK/wrong.out" | tr -d ' ') cases)"
+  else
+    bad "wrong arguments are reported" \
+        "$(diff <(tr -d '\r' < test/errors/wrong-arguments.oracle) "$WORK/wrong.out" | head -8)"
+  fi
+fi
+
+# more values than the stack has room for is a stack overflow, not a write
+# past its end; the small stack brings the end within reach. [cco]
+if ! "$SKOMP" --stack-pages=1 -o "$WORK/spread" test/errors/values-overflow.scm \
+     > "$WORK/spread.cerr" 2>&1; then
+  bad "too many values overflow the stack safely (compile)" "$(head -3 "$WORK/spread.cerr")"
+else
+  runp "$WORK/spread" > "$WORK/spread.out" 2>&1; code=$?
+  if [ $code -eq 1 ] && grep -q "stack overflow" "$WORK/spread.out"; then
+    ok "too many values overflow the stack safely"
+  else
+    bad "too many values overflow the stack safely" "exit $code" "$(tail -2 "$WORK/spread.out")"
+  fi
+fi
+
 # ------------------------------------------------------------------ packaging
 say "=== packaging ==="
 
