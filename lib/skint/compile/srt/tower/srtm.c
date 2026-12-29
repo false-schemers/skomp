@@ -118,6 +118,13 @@
 #define literal_number     srtm_literal_number
 #define literal_number_try srtm_literal_number_try
 #define s2n_hreserved      srtm_s2n_hreserved
+#define bnot_slow_hreserved srtm_bnot_slow_hreserved
+#define band_slow_hreserved srtm_band_slow_hreserved
+#define bior_slow_hreserved srtm_bior_slow_hreserved
+#define bxor_slow_hreserved srtm_bxor_slow_hreserved
+#define ash_slow_hreserved srtm_ash_slow_hreserved
+#define ilen_slow          srtm_ilen_slow
+#define bcnt_slow          srtm_bcnt_slow
 #define native_obj         scmrt_native_obj
 #define rt_is_objptr       scmrt_rt_is_objptr
 #define add_slow               srtm_add_slow
@@ -155,7 +162,7 @@
 #define log10_slow             srtm_log10_slow
 #define n2s_slow_hreserved     srtm_n2s_slow_hreserved
 /* $scmrt payload services */
-#define str_obj_bytes      scmrt_str_obj_bytes
+#define str_num_bytes      scmrt_str_num_bytes
 #define strpay_from_ascii  scmrt_strpay_from_ascii
 #define arg_error          scmrt_arg_error
 #define string_type        scmrt_string_type
@@ -166,7 +173,11 @@ typedef uint64_t obj_t;
 /* both defined below and used by the generic operations above them */
 static obj_t tower_compare(ncmp_t c, obj_t x, obj_t y);
 
-/* defined at the end of this file and used by number->string above it */
+/* defined at the end of this file and used by number->string above it.
+   Answers the length written, or -1 for what has no text here.  An
+   answer of cap or more means that nothing was written and that a
+   buffer of that size will do: a number has no longest spelling, so a
+   caller with a fixed buffer has to be able to ask again. [cco] */
 int32_t tower_text(obj_t o, char *buf, int32_t cap, int32_t radix);
 
 /* the two kinds this module owns, declared here for the same reason */
@@ -247,7 +258,7 @@ typedef struct cxtype_s {
 } cxtype_t;
 
 /* $scmrt services (renamed by the block above) */
-char *str_obj_bytes(obj_t o);
+char *str_num_bytes(obj_t o);
 void *strpay_from_ascii(const char *s, size_t n);
 void *arg_error(obj_t bad, const char *what);
 /* $dn services (renamed by the block above) */
@@ -283,7 +294,7 @@ obj_t native_obj(cxtype_t *t, void *payload);
    because their interpreters do. */
 static int radix_arg(obj_t ro)
 {
-  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 10;
+  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 0;
   if (radix < 2 || radix > 10 + 'z' - 'a')
     domain_error("argument is not a valid radix");
   return radix;
@@ -292,7 +303,10 @@ static int radix_arg(obj_t ro)
 void *number_to_string(obj_t o, obj_t ro)
 {
   char buf[1200];
-  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 10;
+  char *big;
+  void *res;
+  int32_t n;
+  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 0;
   /* the type before the radix, which is the order ntos checks in */
   if (!is_fixnum(o) && !is_flonum(o) && !is_bignum(o) && !is_fatnum(o))
     arg_error(o, "a number");
@@ -308,8 +322,16 @@ void *number_to_string(obj_t o, obj_t ro)
      tower's formatter, as wrbn and wrfn spell one for the interpreter, and a
      kind that formatter refuses has no text in this radix -- an inexact
      complex outside 2, 8, 10 and 16, which is its answer as well */
-  if (tower_text(o, buf, (int32_t)sizeof(buf), (int32_t)radix) >= 0)
-    return (void *)strpay_from_ascii(buf, strlen(buf));
+  n = tower_text(o, buf, (int32_t)sizeof(buf), (int32_t)radix);
+  if (n >= (int32_t)sizeof(buf)) {
+    big = (char *)malloc((size_t)n);
+    if (big == NULL) { fprintf(stderr, "srtm: out of memory\n"); exit(1); }
+    tower_text(o, big, n, (int32_t)radix);
+    res = (void *)strpay_from_ascii(big, strlen(big));
+    free(big);
+    return res;
+  }
+  if (n >= 0) return (void *)strpay_from_ascii(buf, strlen(buf));
   if (is_bignum(o) || is_fatnum(o))
     domain_error("argument is not a valid radix for inexact number");
   buf[0] = '\0';
@@ -415,7 +437,7 @@ obj_t string_to_number(obj_t o, obj_t ro)
      block of its own: WCPL wants the last statement of a non-void
      function to be an explicit return, and a block ending in one does
      not count. [cco] */
-  res = cstring_to_number(str_obj_bytes(o), radix, NULL);
+  res = cstring_to_number(str_num_bytes(o), radix, NULL);
   if (res == RA_PENDING) { ra_stash_drop(); res = (obj_t)0; }   /* #f */
   return res;
 }
@@ -431,6 +453,7 @@ obj_t string_to_number(obj_t o, obj_t ro)
 
 /* the two boolean immediates, as scmn.mvh tags them */
 #define SCM_FALSE ((obj_t)0)
+#define SCM_BOX_HDR ((obj_t)((1 << 3) | (1 << 1) | 1))
 #define SCM_TRUE  ((obj_t)1)
 
 /* the message fragment for a non-number; scmi.c has its own copy as
@@ -480,7 +503,7 @@ static int fixnum_range(int64_t v)
 static void zero_divisor(void)
 {
   fprintf(stderr, "scmi: zero divisor\n");
-  abort();
+  exit(1);
 }
 
 obj_t add_slow(obj_t a, obj_t b)
@@ -545,7 +568,10 @@ obj_t rem_slow(obj_t a, obj_t b)
     return mk_fixnum(fx % fy);
   }
   x = num_f64(a); y = num_f64(b);
-  return mk_flonum(x - trunc(x / y) * y);
+  /* fmod is exact, which x - trunc(x/y)*y is not once the quotient passes
+     2^53.  A zero answer stays positive, as Skint has it. [cco] */
+  x = fmod(x, y);
+  return mk_flonum(x == 0.0 ? 0.0 : x);
 }
 
 /* floored remainder (R7RS modulo, sign of the divisor) */
@@ -560,9 +586,9 @@ obj_t mod_slow(obj_t a, obj_t b)
     return mk_fixnum(fz);
   }
   x = num_f64(a); y = num_f64(b);
-  z = x - trunc(x / y) * y;
+  z = fmod(x, y);
   if (z != 0.0 && ((z < 0.0) != (y < 0.0))) z += y;
-  return mk_flonum(z);
+  return mk_flonum(z == 0.0 ? 0.0 : z);
 }
 
 /* floored quotient: the truncating quotient adjusted down when a
@@ -613,7 +639,9 @@ obj_t ne_slow(obj_t a, obj_t b)
 
 obj_t gmin_slow(obj_t a, obj_t b)
 {
-  obj_t r = num_f64(a) <= num_f64(b) ? a : b;
+  /* [cco] a NaN has to win on either side */
+  double x = num_f64(a);
+  obj_t r = (x <= num_f64(b) || x != x) ? a : b;
   if ((is_flonum(a) || is_flonum(b)) && is_fixnum(r))
     r = mk_flonum((double)fx_val(r));
   return r;
@@ -621,7 +649,8 @@ obj_t gmin_slow(obj_t a, obj_t b)
 
 obj_t gmax_slow(obj_t a, obj_t b)
 {
-  obj_t r = num_f64(a) >= num_f64(b) ? a : b;
+  double x = num_f64(a);
+  obj_t r = (x >= num_f64(b) || x != x) ? a : b;
   if ((is_flonum(a) || is_flonum(b)) && is_fixnum(r))
     r = mk_flonum((double)fx_val(r));
   return r;
@@ -1009,11 +1038,6 @@ int fndiv(fatnum4r_t *fz, const fatnum_t *fx, const fatnum_t *fy)
     if (zt == NUMT_NONE) setmsg(fz, "/: domain error");
     fz->t = zt; return fndone(zt); }
 
-int fngcd(fatnum4r_t *fz, const fatnum_t *fx, const fatnum_t *fy)
-  { numt_t zt = gnumgcd(fz->u.p, fx->t, fx->p, fy->t, fy->p);
-    if (zt == NUMT_NONE) setmsg(fz, "gcd: domain error");
-    fz->t = zt; return fndone(zt); }
-
 int fnquo(fatnum4r_t *fz, const fatnum_t *fx, const fatnum_t *fy)
   { numt_t zt = gnumtquo(fz->u.p, fx->t, fx->p, fy->t, fy->p);
     if (zt == NUMT_NONE) setmsg(fz, "truncate-quotient: domain error");
@@ -1095,12 +1119,12 @@ int fnlen(fatnum4r_t *fz, const fatnum_t *fx)
     if (zt == NUMT_NONE) setmsg(fz, "integer-length: domain error");
     fz->t = zt; return fndone(zt); }
     
-/* fnbtc is not here.  Skint's stands on intbtc (opt/n_tower.c:6750),
-   which utower does not have -- the shrink took it out as unused -- and
-   writing a bit count here would be new logic rather than a port.
-   Nothing calls it until the generic bit operations are wired up, and
-   when they are, intbtc belongs upstream beside intlen. */
-
+/* utower spells Skint's intbtc intbitc; the cover is the same */
+int fnbtc(fatnum4r_t *fz, const fatnum_t *fx)
+  { numt_t zt = NUMT_NONE;
+    if (isint(fx->t)) zt = intbitc(fz->u.p, fx->t, fx->p);
+    if (zt == NUMT_NONE) setmsg(fz, "bit-count: domain error");
+    fz->t = zt; return fndone(zt); }
 
 
 fatnum_t *dupfatnum(fatnum_t *fn) /* shallow copy! */
@@ -1112,7 +1136,7 @@ fatnum_t *dupfatnum(fatnum_t *fn) /* shallow copy! */
   else pc = 4; 
   sz = sizeof(fatnum_t) + sizeof(nump_t)*(pc-1);   
   r = (fatnum_t *)calloc(sz, 1);
-  if (r == NULL) { fprintf(stderr, "srtm: out of memory\n"); abort(); }
+  if (r == NULL) { fprintf(stderr, "srtm: out of memory\n"); exit(1); }
   memcpy(r, fn, sz);
   return r;
 }
@@ -1131,7 +1155,7 @@ int wrfn(const fatnum_t *n, int radix, int mode, int prc,
   len = gnumfmtsize(n->t, n->p, radix);
   if (len == 0) return (errno = 0), -1;
   buf = (char *)malloc(len + 1);
-  if (buf == NULL) { fprintf(stderr, "srtm: out of memory\n"); abort(); }
+  if (buf == NULL) { fprintf(stderr, "srtm: out of memory\n"); exit(1); }
   s = gnumtostr(buf, len, n->t, n->p, radix);
   if (s == NULL) { free(buf); return (errno = 0), -1; }
   for (; *s != 0; ++s) (*pf)((int)(unsigned char)*s, pd);
@@ -1186,10 +1210,19 @@ static size_t fatnum_parts(numt_t t)
   return 4;
 }
 
+/* The parts are counted with the block that holds them: a ratio of two
+   long integers is a few words here and all of its limbs in the two
+   bignums, and a charge that leaves those out never reaches the trigger
+   that collects them. [cco] */
 static size_t fatnum_bytes(const fatnum_t *f)
 {
+  size_t n, i;
+  numt_t t;
   if (f == NULL) return 0;
-  return sizeof(fatnum_t) + sizeof(nump_t) * (fatnum_parts(f->t) - 1);
+  n = sizeof(fatnum_t) + sizeof(nump_t) * (fatnum_parts(f->t) - 1);
+  for (i = 0, t = f->t; t != NUMT_NONE; i++, t >>= 2)
+    if ((t & NUMT_SS_MASK) == NUMT_BIG) n += bignum_bytes(f->p[i].big);
+  return n;
 }
 
 static void bignum_payload_free(void *p)
@@ -1352,6 +1385,14 @@ static obj_t tower_compare(ncmp_t c, obj_t x, obj_t y)
   int res;
   if (fx == NULL) arg_error(x, msg_not_number_here);
   if (fy == NULL) arg_error(y, msg_not_number_here);
+  /* Equality is defined for every number and order only for the real
+     ones, so the two take different covers, as in Skint's tower_eq and
+     tower_cmp.  gnumcmp answers -1 for a pair it cannot order, and that
+     is not a truth value: read as one it made = answer #t for any two
+     complex numbers. [cco] */
+  if (c == NCMP_EQ) return fneqn(fx, fy) ? SCM_TRUE : SCM_FALSE;
+  if (!fnisreal(fx)) arg_error(x, "a real number");
+  if (!fnisreal(fy)) arg_error(y, "a real number");
   res = fncmpc(fx, fy, c);
   return res ? SCM_TRUE : SCM_FALSE;
 }
@@ -1401,7 +1442,10 @@ int32_t tower_text(obj_t o, char *buf, int32_t cap, int32_t radix)
   fx = tower_operand(o, &xb);
   if (fx == NULL) return -1;
   len = gnumfmtsize(fx->t, fx->p, (int)radix);
-  if (len == 0 || (int32_t)len > cap) { errno = 0; return -1; }
+  if (len == 0) { errno = 0; return -1; }
+  /* len counts the NUL, so a text that fits answers less than cap and
+     one that does not answers cap or more */
+  if ((int32_t)len > cap) { errno = 0; return (int32_t)len; }
   s = gnumtostr(buf, len, fx->t, fx->p, (int)radix);
   errno = 0;
   if (s == NULL) return -1;
@@ -1481,6 +1525,51 @@ void *expt_slow_hreserved(void *r, void *hp, obj_t a, obj_t b)
      value here is the better-rounded one. [cco] */
   return tower_binary(&fnpow, r, hp, a, b);
 }
+
+/* the bitwise operations, for anything the macros' fixnum paths do not
+   answer: a bignum operand, a shift that leaves the fixnum range, or an
+   argument that is no exact integer, which the cover refuses. [cco] */
+
+void *bnot_slow_hreserved(void *r, void *hp, obj_t a)
+{
+  return tower_unary(&fnnot, r, hp, a);
+}
+
+void *band_slow_hreserved(void *r, void *hp, obj_t a, obj_t b)
+{
+  return tower_binary(&fnand, r, hp, a, b);
+}
+
+void *bior_slow_hreserved(void *r, void *hp, obj_t a, obj_t b)
+{
+  return tower_binary(&fnior, r, hp, a, b);
+}
+
+void *bxor_slow_hreserved(void *r, void *hp, obj_t a, obj_t b)
+{
+  return tower_binary(&fnxor, r, hp, a, b);
+}
+
+void *ash_slow_hreserved(void *r, void *hp, obj_t a, obj_t b)
+{
+  return tower_binary(&fnash, r, hp, a, b);
+}
+
+/* a count is always a fixnum, so these two put nothing on the heap and
+   their sites reserve nothing */
+static obj_t tower_count(int (*fnop)(fatnum4r_t *, const fatnum_t *), obj_t x)
+{
+  fatnum4_t xb;
+  fatnum4r_t z;
+  fatnum_t *fx = tower_operand(x, &xb);
+  if (fx == NULL) arg_error(x, msg_not_number_here);
+  if (!(*fnop)(&z, fx)) domain_error(z.u.msg);
+  return mk_fixnum((int64_t)z.u.p[0].fix);
+}
+
+obj_t ilen_slow(obj_t a) { return tower_count(&fnlen, a); }
+
+obj_t bcnt_slow(obj_t a) { return tower_count(&fnbtc, a); }
 
 /* two-argument atan.  The operands are (atan y x) in that order,
    which is the order gnumatan2 reads them in, and the order the
@@ -1581,7 +1670,9 @@ void *ipart_slow_hreserved(void *r, void *hp, obj_t a)
 void *magn_slow_hreserved(void *r, void *hp, obj_t a)
 {
   int64_t v;
-  if (is_fixnum(a)) {
+  /* the least fixnum's magnitude is not a fixnum, so the cover takes it,
+     as Skint's instruction and $gneg above have it */
+  if (is_fixnum(a) && fx_val(a) != -536870912) {
     v = fx_val(a);
     ((obj_t *)r)[0] = mk_fixnum(v < 0 ? -v : v);
     return hp;
@@ -1608,7 +1699,7 @@ void *angl_slow_hreserved(void *r, void *hp, obj_t a)
   if (is_flonum(a)) {
     x = flo_val(a);
     neg = (x == 0.0) ? (1.0 / x < 0.0) : (x < 0.0);
-    ((obj_t *)r)[0] = mk_flonum(neg ? TOWER_PI : 0.0);
+    ((obj_t *)r)[0] = (x != x) ? a : mk_flonum(neg ? TOWER_PI : 0.0);
     return hp;
   }
   if (is_bignum(a)) {
@@ -1861,20 +1952,6 @@ void *cknum_slow(obj_t x)
    check that silently accepted a prefix -- "12abc" parsed as 12 and
    "0x10" as 0, where Scheme answers #f for both.  So the end pointer
    is asked for and the parse rejected unless it reached the NUL. */
-/* A ZERO DENOMINATOR IS NO NUMBER: (string->number "1/0") is #f, and
-   so are "10/0" and "1e400/3", while a decimal that overflows IS a
-   number -- "1e400" is +inf.0.  The parser does not distinguish them:
-   it answers an infinity for both and sets ERANGE, which strtonum4
-   clears on purpose for the polar conversions.  So the token's own
-   text decides here: an overflow in a ratio is the case Scheme
-   refuses. [cco] */
-static int ra_has_slash(const char *text)
-{
-  const char *q = text;
-  for (; *q != '\0'; q++) if (*q == '/') return 1;
-  return 0;
-}
-
 static numt_t parse_text(fatnum4_t *f4, const char *text, int32_t radix)
 {
   char *ep = NULL;
@@ -1883,9 +1960,7 @@ static numt_t parse_text(fatnum4_t *f4, const char *text, int32_t radix)
   errno = 0;
   t = strtognum(&f4->p[0], text, &ep, (int)radix);
   f4->t = t;
-  if (t != NUMT_NONE
-      && ((ep != NULL && *ep != '\0')
-          || (errno == ERANGE && ra_has_slash(text)))) {
+  if (t != NUMT_NONE && ep != NULL && *ep != '\0') {
     numfini(t, &f4->p[0]);
     f4->t = NUMT_NONE;
     t = NUMT_NONE;
@@ -1957,12 +2032,14 @@ static obj_t tower_parse_token(const char *text, int radix)
    %fxsqrt with a box) and what frexp_into_box does here already.  Two
    objects can land on the heap, so its site reserves four words. */
 
+/* a flonum is refused: exact-integer-sqrt converts one first, and the
+   loop in gnumsqrti does not end for an infinity [cco] */
 void *isqrt_slow_hreserved(void *r, void *hp, obj_t a)
 {
   fatnum4_t xb;
   fatnum4r_t z, rem;
-  fatnum_t *fx = tower_operand(a, &xb);
-  if (fx == NULL) arg_error(a, msg_not_number_here);
+  fatnum_t *fx = is_flonum(a) ? NULL : tower_operand(a, &xb);
+  if (fx == NULL) arg_error(a, "a nonnegative exact integer");
   if (!fnisqrt(&z, &rem, fx)) domain_error(z.u.msg);
   fnfini((fatnum_t *)&rem);
   return tower_result(r, hp, &z);
@@ -1972,7 +2049,9 @@ void *isqrtb_slow_hreserved(void *r, void *hp, obj_t a, obj_t b)
 {
   fatnum4_t xb;
   fatnum4r_t z, rem;
-  fatnum_t *fx = tower_operand(a, &xb);
+  fatnum_t *fx = is_flonum(a) ? NULL : tower_operand(a, &xb);
+  if (!rt_is_objptr(b) || ((obj_t *)(uintptr_t)b)[-1] != SCM_BOX_HDR)
+    arg_error(b, "a box, cell, or promise");
   if (fx == NULL) arg_error(a, msg_not_number_here);
   if (!fnisqrt(&z, &rem, fx)) domain_error(z.u.msg);
   /* the box first, so the result cell is written last */
@@ -2020,7 +2099,7 @@ void *s2n_hreserved(void *r, void *hp, obj_t str, obj_t ro)
   int radix = radix_arg(ro);
   char *bytes;
   numt_t t;
-  bytes = str_obj_bytes(str);
+  bytes = str_num_bytes(str);
   t = parse_text(&f4, bytes, (int32_t)radix);
   free(bytes);
   if (t == NUMT_NONE) {

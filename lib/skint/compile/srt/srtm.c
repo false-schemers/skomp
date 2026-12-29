@@ -89,7 +89,7 @@
 #define log10_slow             srtm_log10_slow
 #define n2s_slow_hreserved     srtm_n2s_slow_hreserved
 /* $scmrt payload services */
-#define str_obj_bytes      scmrt_str_obj_bytes
+#define str_num_bytes      scmrt_str_num_bytes
 #define strpay_from_ascii  scmrt_strpay_from_ascii
 #define arg_error          scmrt_arg_error
 #define string_type        scmrt_string_type
@@ -161,7 +161,7 @@ static int64_t fx_val(obj_t o)
 
 #if !defined(__WCPL__)
 /* $scmrt services (renamed by the block above) */
-char *str_obj_bytes(obj_t o);
+char *str_num_bytes(obj_t o);
 void *strpay_from_ascii(const char *s, size_t n);
 void *arg_error(obj_t bad, const char *what);
 void *domain_error(const char *msg);
@@ -197,7 +197,7 @@ void fmt_radix_int(char *buf, int64_t v, int radix);
    because their interpreters do. */
 static int radix_arg(obj_t ro)
 {
-  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 10;
+  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 0;
   if (radix < 2 || radix > 10 + 'z' - 'a')
     domain_error("argument is not a valid radix");
   return radix;
@@ -206,7 +206,7 @@ static int radix_arg(obj_t ro)
 void *number_to_string(obj_t o, obj_t ro)
 {
   char buf[1200];
-  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 10;
+  int radix = is_fixnum(ro) ? (int)fx_val(ro) : 0;
   /* the type before the radix, which is the order ntos checks in */
   if (!is_fixnum(o) && !is_flonum(o))
     arg_error(o, "a number");
@@ -430,7 +430,7 @@ obj_t cstring_to_number(char *s, int radix, int32_t *restricted)
 }
 obj_t string_to_number(obj_t o, obj_t ro)
 {
-  return cstring_to_number(str_obj_bytes(o), radix_arg(ro), NULL);
+  return cstring_to_number(str_num_bytes(o), radix_arg(ro), NULL);
 }
 
 /* ------------------------------------------------------------------ */
@@ -496,7 +496,7 @@ static int fixnum_range(int64_t v)
 static void zero_divisor(void)
 {
   fprintf(stderr, "scmi: zero divisor\n");
-  abort();
+  exit(1);
 }
 
 obj_t add_slow(obj_t a, obj_t b)
@@ -561,7 +561,10 @@ obj_t rem_slow(obj_t a, obj_t b)
     return mk_fixnum(fx % fy);
   }
   x = num_f64(a); y = num_f64(b);
-  return mk_flonum(x - trunc(x / y) * y);
+  /* fmod is exact, which x - trunc(x/y)*y is not once the quotient passes
+     2^53.  A zero answer stays positive, as Skint has it. [cco] */
+  x = fmod(x, y);
+  return mk_flonum(x == 0.0 ? 0.0 : x);
 }
 
 /* floored remainder (R7RS modulo, sign of the divisor) */
@@ -576,9 +579,9 @@ obj_t mod_slow(obj_t a, obj_t b)
     return mk_fixnum(fz);
   }
   x = num_f64(a); y = num_f64(b);
-  z = x - trunc(x / y) * y;
+  z = fmod(x, y);
   if (z != 0.0 && ((z < 0.0) != (y < 0.0))) z += y;
-  return mk_flonum(z);
+  return mk_flonum(z == 0.0 ? 0.0 : z);
 }
 
 /* floored quotient: the truncating quotient adjusted down when a
@@ -628,7 +631,9 @@ obj_t ne_slow(obj_t a, obj_t b)
 
 obj_t gmin_slow(obj_t a, obj_t b)
 {
-  obj_t r = num_f64(a) <= num_f64(b) ? a : b;
+  /* [cco] a NaN has to win on either side */
+  double x = num_f64(a);
+  obj_t r = (x <= num_f64(b) || x != x) ? a : b;
   if ((is_flonum(a) || is_flonum(b)) && is_fixnum(r))
     r = mk_flonum((double)fx_val(r));
   return r;
@@ -636,7 +641,8 @@ obj_t gmin_slow(obj_t a, obj_t b)
 
 obj_t gmax_slow(obj_t a, obj_t b)
 {
-  obj_t r = num_f64(a) >= num_f64(b) ? a : b;
+  double x = num_f64(a);
+  obj_t r = (x >= num_f64(b) || x != x) ? a : b;
   if ((is_flonum(a) || is_flonum(b)) && is_fixnum(r))
     r = mk_flonum((double)fx_val(r));
   return r;

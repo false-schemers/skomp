@@ -35,7 +35,7 @@
             and or not
             else => unquote unquote-splicing library _ ...
             box fixnum? asse meme list-cat
-            fx+ fx- fx=? fx<? fx<=? fx>? fx>=?)
+            fx+ fx- fx=? fx<? fx<=? fx>? fx>=? %fxsqrt)
           (only (skint hidden)
             %port?
             %current-input-port %current-output-port %current-error-port
@@ -48,6 +48,7 @@
           (rename (only (skint) make-record record?)
             (make-record %builtin-make-record)
             (record? %builtin-record?))
+          (rename (only (skint) write) (write %builtin-write)) ; for the report below
           ;; the tower's own operations.  (skint) exports all four;
           ;; without the tower the branch that uses them is not
           ;; expanded, so the names are imported and never referenced,
@@ -852,24 +853,31 @@
     [_ %list*]))
 
     ;; case-lambda, spelled without lambda* (Skint's multi-arity
-    ;; core form, which the compiled backend does not have): the
-    ;; expansion dispatches on the shape of the argument list.
-    (define-syntax %cl-try
+    ;; core form, which the back end does not have as a value).  The
+    ;; shape of the argument list is tested first, and a clause's
+    ;; parameters are bound only once it has been chosen, all together:
+    ;; a clause is expanded once, and outside of the bindings of the
+    ;; others. [cco]
+    (define-syntax %cl-match?
       (syntax-rules ()
-        [(_ () a (body ...) fb)
-         (if (null? a) (let () body ...) fb)]
-        [(_ (p . rest) a (body ...) fb)
-         (if (pair? a)
-             (let ([p (car a)]) (%cl-try rest (cdr a) (body ...) fb))
-             fb)]
-        [(_ p a (body ...) fb)
-         (let ([p a]) body ...)]))
+        [(_ () a) (null? a)]
+        [(_ (p . rest) a) (if (pair? a) (%cl-match? rest (cdr a)) #f)]
+        [(_ p a) #t]))
+
+    (define-syntax %cl-bind
+      (syntax-rules ()
+        [(_ () a (b ...) body) (let (b ...) . body)]
+        [(_ (p . rest) a (b ...) body)
+         (%cl-bind rest (cdr a) (b ... [p (car a)]) body)]
+        [(_ p a (b ...) body) (let (b ... [p a]) . body)]))
 
     (define-syntax %cl-chain
       (syntax-rules ()
         [(_ a) (error "case-lambda: no matching clause" a)]
         [(_ a (fmls . body) . rest)
-         (%cl-try fmls a body (%cl-chain a . rest))]))
+         (if (%cl-match? fmls a)
+             (%cl-bind fmls a () body)
+             (%cl-chain a . rest))]))
 
     (define-syntax case-lambda
       (syntax-rules ()
@@ -944,23 +952,16 @@
 
 (cond-expand
   [full-numeric-tower
-   ;; Newton from a guess of the right size: from x itself the
-   ;; iteration costs about log2(x) full-width divisions, thousands of
-   ;; them for a 2000-digit argument, where 10^ceil(d/2) over d
-   ;; decimal digits costs a handful.  The guess is never below the
-   ;; root -- x < 10^d, so sqrt(x) < 10^ceil(d/2) -- which is what the
-   ;; iteration needs: from above it descends to the floor and stops
-   ;; the first time it would rise. [cco]
+   ;; The tower has this operation, and %fxsqrt is the way to it.  A
+   ;; flonum goes there as an exact integer, as it does in Skint. [cco]
    (define (exact-integer-sqrt x)
-     (cond [(< x 2) (values x 0)]
-           [else
-            (let loop ([s (expt 10 (quotient
-                                    (+ (string-length (number->string x)) 1)
-                                    2))])
-              (let ([t (quotient (+ s (quotient x s)) 2)])
-                (if (>= t s)
-                    (values s (- x (* s s)))
-                    (loop t))))]))]
+     (cond [(and (exact-integer? x) (>= x 0))
+            (let* ([rem 0] [root (%fxsqrt x (set& rem))])
+              (values root rem))]
+           [(and (inexact? x) (integer? x) (>= x 0))
+            (call-with-values (lambda () (exact-integer-sqrt (exact x)))
+              (lambda (s r) (values (inexact s) (inexact r))))]
+           [else (error "exact-integer-sqrt: domain error" x)]))]
   [else
    ;; Newton from x/2, not from x.  The first iterate from s = x is
    ;; (quotient (+ x 1) 2), and x+1 is not a fixnum when x is the
@@ -971,7 +972,9 @@
    ;; chosen for size, and nothing there can leave the exact integers.
    ;; [cco]
    (define (exact-integer-sqrt x)
-     (cond [(< x 2) (values x 0)]
+     (cond [(not (and (integer? x) (>= x 0)))
+            (error "exact-integer-sqrt: domain error" x)]
+           [(< x 2) (values x 0)]
            [else
             (let loop ([s (quotient x 2)])
               (let ([t (quotient (+ s (quotient x s)) 2)])
@@ -1413,7 +1416,9 @@
           (unless (eq? l tail)
             (loop (cdr l))
             ((car (car l)))
-            (set! *winders* (cons (car l) *winders*))))))
+            ;; [cco] this very cell, as %common-tail compares cells: a copy would
+            ;; make a later jump inside the extent leave it and enter it again
+            (set! *winders* l)))))
 
     ;; [cco] R7RS 6.14 of exit: "Runs all outstanding dynamic-wind after
     ;; procedures", and its Note says that is exactly why exit is not just
@@ -1488,15 +1493,24 @@
         (letrec ([default-handler
                   (case-lambda
                     [() default-handler]
-                    [(obj)
-                     (when (and (error-object? obj)
-                                (string? (error-object-message obj)))
-                       (let ([p (current-error-port)])
-                         (write-string "Error: " p)
-                         (write-string (error-object-message obj) p)
-                         (newline p)))
-                     (%exit #f)])])
+                    [(obj) (%report-error obj (current-error-port)) (%exit #f)])])
           default-handler)))
+
+    ;; the line Skint's print-error-message writes; any object can be raised
+    (define (%report-error obj p)
+      (define (rest l)
+        (when (pair? l)
+          (write-char #\space p) (%builtin-write (car l) p) (rest (cdr l))))
+      (write-string "Error" p)
+      (cond [(error-object? obj)
+             (when (symbol? (error-object-kind obj))
+               (write-string " in " p) (%builtin-write (error-object-kind obj) p))
+             (write-string ": " p)
+             (let ([msg (error-object-message obj)])
+               (if (string? msg) (write-string msg p) (%builtin-write msg p)))
+             (rest (error-object-irritants obj))]
+            [else (write-string ": unhandled exception" p) (rest (list obj))])
+      (newline p))
 
     (define (with-exception-handler handler thunk)
       (let ([eh (current-exception-handler)])
@@ -1527,12 +1541,24 @@
     ;; the inner loop stops at a zero y and hands back x, which dropped an inexact
     ;; zero: (gcd 0.0 5) was 5 where the host gives 5.0.  modulo carries exactness
     ;; everywhere else, so the one place to take it is that stop.
+    ;; an argument that is no integer is refused: the remainder of an infinity
+    ;; is a NaN, and that never comes to zero.  the step is remainder and not
+    ;; modulo, which adds y back where the signs differ and may round. [cco]
+    (define (%gcd2 x y)
+      (if (zero? y) (if (exact? y) x (inexact x)) (%gcd2 y (remainder x y))))
     (define (gcd . args)
       (let loop ([a 0] [args args])
         (if (null? args) (abs a)
-            (loop (let loop2 ([x a] [y (car args)])
-                    (if (zero? y) (if (exact? y) x (inexact x)) (loop2 y (modulo x y))))
-                  (cdr args)))))
+            (let ([b (car args)])
+              (if (not (integer? b)) (error "gcd: not an integer" b))
+              (loop (cond-expand
+                      ;; a remainder of a bignum and a flonum is rounded, and a
+                      ;; rounded one has other divisors: such a pair goes exact
+                      [full-numeric-tower
+                       (if (eq? (exact? a) (exact? b)) (%gcd2 a b)
+                           (inexact (%gcd2 (exact a) (exact b))))]
+                      [else (%gcd2 a b)])
+                    (cdr args))))))
 
     (define (%string-cmp a b)
       ;; -1, 0 or 1 by lexicographic char order; a proper prefix
@@ -1636,7 +1662,7 @@
       (set-car! (list-tail l k) obj))
 
     (define (even? n) (zero? (modulo n 2)))
-    (define (odd? n) (not (zero? (modulo n 2))))
+    (define (odd? n) (= (modulo n 2) 1))
 
     ;; every number is complex, with the tower or without it
     (define (complex? x) (number? x))
@@ -1672,7 +1698,9 @@
        ;; reaches an integer-valued flonum in at most ~1100 steps
        (define (%num-den q)
          (let loop ([x q] [d 1.0])
-           (if (= x (truncate x)) (cons x d) (loop (* x 2.0) (* d 2.0)))))
+           (cond [(not (= (- x x) 0)) (cons x x)] ; [cco] NaN, infinities
+                 [(= x (truncate x)) (cons x d)]
+                 [else (loop (* x 2.0) (* d 2.0))])))
        (define (numerator q)
          (if (exact? q) q (car (%num-den q))))
        (define (denominator q)

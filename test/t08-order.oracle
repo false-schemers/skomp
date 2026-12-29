@@ -1,0 +1,9 @@
+tokenizer (tok 0 2)
+local (1 1 2 2)
+captured (0 1 0)
+letrec* #t
+divide-0 (raised zero)
+divide-5 (3/5 3/5 #t)
+length-5 (raised not-a-string)
+length-abc (-2 -2 #t)
+escape escaped

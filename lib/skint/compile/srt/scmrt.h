@@ -27,10 +27,11 @@ typedef struct cxtype_s {
 } cxtype_t;
 
 extern void *make_string_payload(int32_t len, int32_t fill);
-extern void *make_string_payload_raw(int32_t len);
+extern void *make_string_payload_raw(int64_t len);
+extern int32_t utf8_next(const unsigned char *s, int32_t n, int32_t *pk);
 extern uint64_t string_type(void);
 extern void *make_bytevector_payload(int32_t len);
-extern void *make_bytevector_payload_raw(int32_t len);
+extern void *make_bytevector_payload_raw(int64_t len);
 /* the Unicode character database; the classification and case
    operations scmi.mvh needs.  digit_value answers -1 when the
    character is not a digit; the case operations answer the character
@@ -61,6 +62,7 @@ extern int32_t rt_is_objptr(uint64_t o);
 extern void pay_charge(size_t n);
 extern void pay_discharge(size_t n);
 extern char *str_obj_bytes(uint64_t o);
+extern char *str_num_bytes(uint64_t o);
 extern void *strpay_from_ascii(const char *s, size_t n);
 extern void *open_input_file(uint64_t o);
 extern void *open_output_file(uint64_t o);
