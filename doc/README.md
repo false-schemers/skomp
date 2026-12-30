@@ -105,7 +105,8 @@ The three helpers are versions, not dependencies. `(skint compile)` and the
 particular MARV; MARV's WebAssembly output is linked by a particular WCPL. A
 machine with a newer `marv` on its `PATH` should not change what skomp produces,
 and installing skomp should not change what that `marv` does. So the four are
-built together, installed under one root, and found by skomp alone.
+built together and kept together: the helpers are in the `toolchain` directory
+beside the `skomp` executable, and skomp looks nowhere else.
 
 The same reasoning is why they live under one root rather than split between
 `libexec` and `share`: a private tree that can be half-replaced is a tree that

@@ -46,9 +46,9 @@ nmake -f nmakefile
 nmake -f nmakefile test
 ```
 
-Either build leaves a runnable tree in the repository: `skomp` finds
-`skomp-home` beside itself, so nothing has to be installed to try it out.
-There is nothing to install on Windows -- copy the two of them wherever you
+Either build leaves a runnable tree in the repository: `skomp` finds the
+`toolchain` directory beside itself, so nothing has to be installed to try it
+out. There is nothing to install on Windows -- copy the two of them wherever you
 want them. See [INSTALL.md](INSTALL.md) for the install prefix, for the
 Windows layout, and for building the parts by hand.
 

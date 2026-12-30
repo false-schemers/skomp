@@ -35,7 +35,7 @@ second input file is an error.
 | `-n` | `--dry-run` | *(none)* | Print the backend commands instead of running them. |
 | `-M` | `--makefile-dir=DIR` | `DIR` | Write a self-contained build directory with a makefile instead of running the backend. |
 | `-h` | `--help` | *(none)* | Print usage. |
-| `-V` | `--version` | *(none)* | Print skomp's version, the commit of each imported part, and the private root in use. |
+| `-V` | `--version` | *(none)* | Print skomp's version, the commit of each imported part, and the toolchain directory in use. |
 
 Options follow POSIX shapes: short flags may be clustered (`-vc`), and a short
 option argument may be separate (`-t cc`) or attached (`-tcc`). A long option
@@ -231,20 +231,17 @@ headers.
 
 ## Finding its own files
 
-skomp looks for the directory holding `bin/`, `lib/` and `target/` in this
-order:
+skomp's own files, `bin/`, `lib/` and `target/`, are in the directory
+`toolchain` beside the `skomp` executable. That is the only place skomp looks:
+the four programs come from one build and have to match, so there is no
+environment variable or build option that names another place. If the directory
+is not there, skomp says where it should be and stops.
 
-1. `SKOMP_HOME`, if it is set;
-2. the path compiled in at build time (`-D SKOMP_HOME_DIR=...`, which the
-   Un*x makefile sets to `$(PREFIX)/libexec/skomp` and the nmakefile leaves
-   unset unless `SKOMPHOME` is given);
-3. `skomp-home` beside the `skomp` executable itself. This is what makes an
-   unpacked tree work where it stands, and what `make` leaves behind. Where
-   that executable is comes from the system on Windows, and from `argv[0]`
-   elsewhere; when `argv[0]` is a bare name, which is what a shell hands over
-   after finding skomp on `PATH`, `PATH` is walked for it. A copy with no tree
-   beside it is reported as not found, rather than borrowing the tree of
-   another copy further along `PATH`.
+skomp asks the system where its executable is, so it does not matter how it was
+started. On Linux and MacOS a symbolic link to it is followed, so a link in a
+directory on `PATH` works. On Windows, put the directory with `skomp.exe` and
+`toolchain` on `PATH` instead of linking to `skomp.exe`. To move or copy skomp,
+move or copy both.
 
 Paths skomp passes to MARV, and that MARV passes to the backend compiler, are
 limited to ASCII letters and digits, space, `_`, `-`, `.`, `/`, `\` and `:`.
