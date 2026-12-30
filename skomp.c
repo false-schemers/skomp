@@ -5,10 +5,10 @@
  * its private root, arranges the environment its helpers need, and runs two of
  * them in turn:
  *
- *   <home>/bin/skint   hosting (skint compile), Scheme program -> MARV module
- *   <home>/bin/marv    MARV module -> target object, or an executable
+ *   toolchain/bin/skint   hosting (skint compile), Scheme program -> MARV module
+ *   toolchain/bin/marv    MARV module -> target object, or an executable
  *
- * and, for the wcpl target, MARV in turn runs <home>/bin/wcpl.  None of the
+ * and, for the wcpl target, MARV in turn runs toolchain/bin/wcpl.  None of the
  * three is on the user's PATH; skomp puts its own bin directory at the front of
  * PATH for its children only, so a public marv or wcpl installed on the same
  * box is neither used nor disturbed.
@@ -73,6 +73,10 @@ static int put_env(const char *assignment)
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#ifdef __APPLE__
+#include <stdint.h>
+#include <mach-o/dyld.h>
+#endif
 static long skomp_pid(void) { return (long)getpid(); }
 static int put_env(const char *assignment)
 {
@@ -114,36 +118,6 @@ static int exit_code(int rc)
 #endif
 #else
 static int exit_code(int rc) { return rc == 0 ? 0 : 1; }
-#endif
-
-/* Where this executable is.  argv[0] does not always say: cmd.exe passes
- * the bare name a command was typed as, so a skomp started through PATH
- * gets "skomp" and has no directory to look beside -- which is how the
- * documented layout, skomp.exe with skomp-home next to it on PATH, failed
- * to find its own tree.  Windows can be asked outright.  Elsewhere this
- * answers 0 and the caller falls back to argv[0] and to a PATH walk. */
-#ifndef __WCPL__
-#ifdef _WIN32
-static int self_path(char *dst, size_t cap)
-{
-  DWORD n;
-  n = GetModuleFileNameA(NULL, dst, (DWORD)cap);
-  if (n == 0 || n >= (DWORD)cap) { dst[0] = 0; return 0; }
-  return 1;
-}
-#else
-static int self_path(char *dst, size_t cap)
-{
-  if (cap > 0) dst[0] = 0;
-  return 0;
-}
-#endif
-#else
-static int self_path(char *dst, size_t cap)
-{
-  if (cap > 0) dst[0] = 0;
-  return 0;
-}
 #endif
 
 /* ---------------------------------------------------------------- */
@@ -228,54 +202,49 @@ static int file_readable(const char *path)
   return 1;
 }
 
-/* Look NAME up on PATH, as the shell did a moment ago, and answer the first
- * directory that holds it.  This is for the hosts where self_path cannot
- * say, and only for a name with no directory in it.  On Windows a name is
- * typed without .exe, so that spelling is tried as well. */
-static int path_lookup(char *dst, size_t cap, const char *name)
+/* The directory this executable is in, which the system knows on every
+ * platform skomp runs on.  A symbolic link to the executable is followed on
+ * Linux and MacOS, so an installed skomp may be linked from a directory on
+ * PATH; Windows answers with the path the program was started by.  [cco] */
+#ifndef __WCPL__
+#ifdef _WIN32
+static int self_dir(char *dst, size_t cap)
 {
-  const char *p;
-  char sep;
-  char dir[MAXPATH];
-  char alt[MAXPATH];
-  const char *names[2];
-  size_t n, i, k;
-  p = getenv("PATH");
-  if (p == NULL || name[0] == 0) return 0;
-  sep = list_sep()[0];
-  names[0] = name;
-  names[1] = NULL;
-  if (host_windows() && !has_suffix(name, ".exe")) {
-    n = strlen(name);
-    if (n + 5 <= sizeof(alt)) {
-      memcpy(alt, name, n);
-      memcpy(alt + n, ".exe", 5);
-      names[1] = alt;
-    }
-  }
-  while (*p != 0) {
-    n = 0;
-    while (p[n] != 0 && p[n] != sep) n++;
-    if (n > 0 && n + 1 <= sizeof(dir)) {
-      memcpy(dir, p, n);
-      dir[n] = 0;
-      for (i = 0; i < 2; i++) {
-        if (names[i] == NULL) continue;
-        if (path_join(dst, cap, dir, names[i]) && file_readable(dst)) {
-          /* the first directory holding it is the copy that ran: an
-           * earlier one without a tree beside it is still the answer,
-           * and the caller reports that rather than using a stranger. */
-          return 1;
-        }
-      }
-    }
-    k = n;
-    if (p[k] == sep) k++;
-    p += k;
-  }
+  char self[MAXPATH];
+  DWORD n;
+  n = GetModuleFileNameA(NULL, self, (DWORD)sizeof(self));
+  if (n == 0 || n >= (DWORD)sizeof(self)) return 0;
+  path_dir(dst, cap, self);
+  return dst[0] != 0;
+}
+#else
+static int self_dir(char *dst, size_t cap)
+{
+  char *real;
+#if defined(__APPLE__)
+  char self[MAXPATH];
+  uint32_t n;
+  n = (uint32_t)sizeof(self);
+  if (_NSGetExecutablePath(self, &n) != 0) return 0;
+  real = realpath(self, NULL);
+#elif defined(__linux__) || defined(__CYGWIN__)
+  real = realpath("/proc/self/exe", NULL);
+#else
+#error "self_dir: say here how this system names the running executable"
+#endif
+  if (real == NULL) return 0;
+  path_dir(dst, cap, real);
+  free(real);
+  return dst[0] != 0;
+}
+#endif
+#else
+static int self_dir(char *dst, size_t cap)
+{
   if (cap > 0) dst[0] = 0;
   return 0;
 }
+#endif
 
 /* ---------------------------------------------------------------- */
 /* quoting                                                          */
@@ -319,69 +288,44 @@ static int buf_add_path(buf_t *b, const char *path)
 /* ---------------------------------------------------------------- */
 /* the private root                                                 */
 
-/* Three sources, in order: the environment, the path compiled in by the
- * makefile, and -- so that an unpacked tree works where it stands -- the
- * directory holding skomp itself, with "skomp-home" under it.  That last
- * one needs to know where skomp is, which self_path answers on Windows and
- * argv[0] answers elsewhere, falling back to a PATH walk for a bare name. */
-static char g_home[MAXPATH];
+/* skomp and its helpers come from one build and agree with each other in
+ * detail, so they stay together: the private root is the directory
+ * "toolchain" beside the executable, and there is no way to name another
+ * one, in the environment or at build time.  [cco] */
+static char g_toolchain[MAXPATH];
 
-static int home_has(const char *home, const char *rel)
+static int toolchain_has(const char *root, const char *rel)
 {
   char p[MAXPATH];
-  if (!path_join(p, sizeof(p), home, rel)) return 0;
+  if (!path_join(p, sizeof(p), root, rel)) return 0;
   return file_readable(p);
 }
 
-static int home_ok(const char *home)
+static int toolchain_ok(const char *root)
 {
-  return home_has(home, host_windows() ? "bin\\skint.exe" : "bin/skint") &&
-         home_has(home, "lib/skint/compile.sld");
+  return toolchain_has(root, host_windows() ? "bin\\skint.exe" : "bin/skint") &&
+         toolchain_has(root, "lib/skint/compile.sld");
 }
 
-static int resolve_home(const char *argv0, int complain)
+static int find_toolchain(int complain)
 {
-  const char *e;
   char dir[MAXPATH];
   char cand[MAXPATH];
-  char self[MAXPATH];
-  e = getenv("SKOMP_HOME");
-  if (e != NULL && e[0] != 0) {
-    if (strlen(e) + 1 > sizeof(g_home)) {
-      fprintf(stderr, "skomp: SKOMP_HOME is too long\n");
-      return 0;
-    }
-    strcpy(g_home, e);
+  if (!self_dir(dir, sizeof(dir))) {
+    if (complain)
+      fprintf(stderr, "skomp: cannot tell which directory I am in\n");
+    return 0;
+  }
+  if (path_join(cand, sizeof(cand), dir, "toolchain") && toolchain_ok(cand)) {
+    strcpy(g_toolchain, cand);
     return 1;
   }
-#ifdef SKOMP_HOME_DIR
-  if (strlen(SKOMP_HOME_DIR) + 1 <= sizeof(g_home) && home_ok(SKOMP_HOME_DIR)) {
-    strcpy(g_home, SKOMP_HOME_DIR);
-    return 1;
-  }
-#endif
-  if (self_path(self, sizeof(self))) {
-    path_dir(dir, sizeof(dir), self);
-  } else {
-    path_dir(dir, sizeof(dir), argv0);
-    if (dir[0] == 0 && path_lookup(self, sizeof(self), argv0))
-      path_dir(dir, sizeof(dir), self);
-  }
-  if (dir[0] != 0 && path_join(cand, sizeof(cand), dir, "skomp-home") &&
-      home_ok(cand)) {
-    strcpy(g_home, cand);
-    return 1;
-  }
-#ifdef SKOMP_HOME_DIR
-  if (strlen(SKOMP_HOME_DIR) + 1 <= sizeof(g_home)) {
-    strcpy(g_home, SKOMP_HOME_DIR);
-    return 1;
-  }
-#endif
   if (complain) {
     fprintf(stderr, "skomp: cannot find my own files\n");
-    fprintf(stderr, "  set SKOMP_HOME to the directory holding bin/, lib/ "
-                    "and target/\n");
+    fprintf(stderr, "  they should be in the directory \"toolchain\" beside "
+                    "skomp itself, in\n  %s\n", dir);
+    fprintf(stderr, "  move or copy the two together, for they have to come "
+                    "from the same build\n");
   }
   return 0;
 }
@@ -847,7 +791,7 @@ static void version(void)
   printf("  skint %s\n", SKOMP_SRC_SKINT);
   printf("  marv  %s\n", SKOMP_SRC_MARV);
   printf("  wcpl  %s\n", SKOMP_SRC_WCPL);
-  printf("  home  %s\n", g_home[0] != 0 ? g_home : "(not found)");
+  printf("  toolchain  %s\n", g_toolchain[0] != 0 ? g_toolchain : "(not found)");
 }
 
 /* ---------------------------------------------------------------- */
@@ -1031,7 +975,7 @@ int main(int argc, char **argv)
       case 'n': dryrun = 1; break;
       case 'v': g_verbose = 1; break;
       case 'h': skhelp(); return 0;
-      case 'V': resolve_home(argv[0], 0); version(); return 0;
+      case 'V': find_toolchain(0); version(); return 0;
       case 't': targdes = eoptarg; break;
       case 'o': output = eoptarg; break;
       case 'M': mdir = eoptarg; break;
@@ -1051,7 +995,7 @@ int main(int argc, char **argv)
         else if (long_opt("verbose")) g_verbose = 1;
         else if (long_opt("dry-run")) dryrun = 1;
         else if (long_opt("help")) { skhelp(); return 0; }
-        else if (long_opt("version")) { resolve_home(argv[0], 0); version(); return 0; }
+        else if (long_opt("version")) { find_toolchain(0); version(); return 0; }
         else if (long_opt("target-dir=")) add_arg(elongopt, targdirs, &ntargdirs, eoptarg);
         else if (long_opt("target=")) targdes = eoptarg;
         else if (long_opt("output=")) output = eoptarg;
@@ -1091,23 +1035,21 @@ int main(int argc, char **argv)
   }
   if (targdes == NULL) targdes = host_windows() ? "cl" : "cc";
 
-  if (!resolve_home(argv[0], 1)) return 1;
+  if (!find_toolchain(1)) return 1;
 
   /* ---- the private parts, by absolute path */
-  if (!path_join(skint, sizeof(skint), g_home,
+  if (!path_join(skint, sizeof(skint), g_toolchain,
                  host_windows() ? "bin\\skint.exe" : "bin/skint") ||
-      !path_join(marv, sizeof(marv), g_home,
+      !path_join(marv, sizeof(marv), g_toolchain,
                  host_windows() ? "bin\\marv.exe" : "bin/marv") ||
-      !path_join(lib, sizeof(lib), g_home, "lib") ||
-      !path_join(ssc, sizeof(ssc), g_home, "lib/skomp.ssc") ||
-      !path_join(srt, sizeof(srt), g_home, "lib/skint/compile/srt")) {
-    fprintf(stderr, "skomp: my own path is too long: %s\n", g_home);
+      !path_join(lib, sizeof(lib), g_toolchain, "lib") ||
+      !path_join(ssc, sizeof(ssc), g_toolchain, "lib/skomp.ssc") ||
+      !path_join(srt, sizeof(srt), g_toolchain, "lib/skint/compile/srt")) {
+    fprintf(stderr, "skomp: my own path is too long: %s\n", g_toolchain);
     return 1;
   }
   if (!file_readable(skint)) {
     fprintf(stderr, "skomp: %s is missing\n", skint);
-    fprintf(stderr, "  set SKOMP_HOME to the directory holding bin/, lib/ "
-                    "and target/\n");
     return 1;
   }
   if (!file_readable(ssc)) {
@@ -1132,8 +1074,8 @@ int main(int argc, char **argv)
     strcpy(rel, "target/");
     strcat(rel, targdes);
     strcat(rel, ".mvt");
-    if (!path_join(mvt, sizeof(mvt), g_home, rel)) {
-      fprintf(stderr, "skomp: my own path is too long: %s\n", g_home);
+    if (!path_join(mvt, sizeof(mvt), g_toolchain, rel)) {
+      fprintf(stderr, "skomp: my own path is too long: %s\n", g_toolchain);
       return 1;
     }
     if (!file_readable(mvt)) {
@@ -1269,7 +1211,7 @@ int main(int argc, char **argv)
     strcpy(wcplinc, "WCPL_INCLUDE_PATH=");
     k = strlen(wcplinc);
     if (k + strlen(srt) + 2 > sizeof(wcplinc)) {
-      fprintf(stderr, "skomp: my own path is too long: %s\n", g_home);
+      fprintf(stderr, "skomp: my own path is too long: %s\n", g_toolchain);
       return 1;
     }
     strcpy(wcplinc + k, srt);
@@ -1287,8 +1229,8 @@ int main(int argc, char **argv)
     const char *old;
     char bin[MAXPATH];
     size_t k;
-    if (!path_join(bin, sizeof(bin), g_home, "bin")) {
-      fprintf(stderr, "skomp: my own path is too long: %s\n", g_home);
+    if (!path_join(bin, sizeof(bin), g_toolchain, "bin")) {
+      fprintf(stderr, "skomp: my own path is too long: %s\n", g_toolchain);
       return 1;
     }
     old = getenv("PATH");

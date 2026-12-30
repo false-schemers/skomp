@@ -57,6 +57,8 @@ dkms.conf
 # skomp build products
 /skomp
 /skomp.1
+/toolchain/
+# what toolchain/ was called before; older checkouts may still have one
 /skomp-home/
 /config.mk
 pre/.import-tmp

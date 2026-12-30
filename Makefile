@@ -5,13 +5,16 @@
 #   make install    install skomp and its private tree
 #   make clean      remove build products
 #
-# `make' leaves a runnable tree in the repository: ./skomp finds ./skomp-home
+# `make' leaves a runnable tree in the repository: ./skomp finds ./toolchain
 # beside itself, so nothing has to be installed to try it out.
 
 -include    config.mk
 PREFIX     ?= /usr/local
 LIBEXECDIR ?= $(PREFIX)/libexec
-SKOMPHOME   = $(LIBEXECDIR)/skomp
+# skomp is installed as it is built, with its private tree beside it, and
+# $(PREFIX)/bin gets a link to it.
+SKOMPDIR    = $(abspath $(LIBEXECDIR)/skomp)
+TOOLDIR     = $(SKOMPDIR)/toolchain
 
 CFLAGS    = -O2 -DNDEBUG
 LDFLAGS   =
@@ -23,12 +26,12 @@ CPR       = cp -a
 RM        = rm -f
 RMR       = rm -rf
 ARCH      = unknown
-VERSION   = $(shell sed -n 's/^.define SKOMP_VERSION "\([0-9.]*\)"/\1/p' skomp.c)
-HOME_DIR  = skomp-home
+VERSION   = $(shell sed -n 's/^.define SKOMP_VERSION "\([0-9.]*\)".*/\1/p' skomp.c)
+TOOLCHAIN  = toolchain
 
 $(info version is $(VERSION))
 $(info prefix is set to $(PREFIX))
-$(info private tree will be installed in $(SKOMPHOME))
+$(info skomp and its private tree will be installed in $(SKOMPDIR))
 
 ifneq ($(shell which clang 2>/dev/null),)
   CC = clang
@@ -82,7 +85,7 @@ ifneq ($(filter $(ARCH),AMD64 ARM64 POWER64 RV64),)
   NANBOX = -D NAN_BOXING
 endif
 
-.PHONY: all clean realclean distclean test install uninstall home
+.PHONY: all clean realclean distclean test install uninstall tools
 
 # The hosted interpreter: full numeric tower and full Unicode are NOT
 # optional.  srt strings are arrays of codepoints, so an ASCII host would
@@ -94,41 +97,44 @@ SKINT_CFLAGS = $(CFLAGS) $(NANBOX) -D OPT_TOWER -D OPT_UNICODE
 SKINT_SRC    = skint/s.c skint/k.c skint/i.c skint/n.c skint/t.c
 MARV_SRC     = marv/m.c marv/r.c marv/v.c marv/a.c
 WCPL_SRC     = wcpl/c.c wcpl/l.c wcpl/p.c wcpl/w.c
+# what the sources include: a refresh may change nothing else
+SKINT_INC    = $(wildcard skint/*.h skint/opt/*.c skint/opt/*.h)
+MARV_INC     = $(wildcard marv/*.h)
+WCPL_INC     = $(wildcard wcpl/*.h)
 
 # marv is built WITHOUT -D PREFIX: every path skomp hands it is absolute,
 # including the .mvt, so it needs no lookup defaults of its own.
 
-all: skomp home
+all: skomp tools
 
 skomp: skomp.c skomp_src.h
-	$(CC) $(LDFLAGS) $(CFLAGS) -D SKOMP_HOME_DIR=\"$(SKOMPHOME)\" \
-	    -o $@ skomp.c
+	$(CC) $(LDFLAGS) $(CFLAGS) -o $@ skomp.c
 
-home: $(HOME_DIR)/bin/skint $(HOME_DIR)/bin/marv $(HOME_DIR)/bin/wcpl \
-      $(HOME_DIR)/.stamp-files
+tools: $(TOOLCHAIN)/bin/skint $(TOOLCHAIN)/bin/marv $(TOOLCHAIN)/bin/wcpl \
+      $(TOOLCHAIN)/.stamp-files
 
-$(HOME_DIR)/bin/skint: $(SKINT_SRC)
-	mkdir -p $(HOME_DIR)/bin
+$(TOOLCHAIN)/bin/skint: $(SKINT_SRC) $(SKINT_INC)
+	mkdir -p $(TOOLCHAIN)/bin
 	cd skint && $(CC) $(LDFLAGS) $(SKINT_CFLAGS) -o ../$@ \
 	    s.c k.c i.c n.c t.c $(LDLIBS)
 
-$(HOME_DIR)/bin/marv: $(MARV_SRC)
-	mkdir -p $(HOME_DIR)/bin
+$(TOOLCHAIN)/bin/marv: $(MARV_SRC) $(MARV_INC)
+	mkdir -p $(TOOLCHAIN)/bin
 	cd marv && $(CC) $(LDFLAGS) $(CFLAGS) -o ../$@ \
 	    m.c r.c v.c a.c $(LDLIBS)
 
-$(HOME_DIR)/bin/wcpl: $(WCPL_SRC)
-	mkdir -p $(HOME_DIR)/bin
+$(TOOLCHAIN)/bin/wcpl: $(WCPL_SRC) $(WCPL_INC)
+	mkdir -p $(TOOLCHAIN)/bin
 	cd wcpl && $(CC) $(LDFLAGS) $(CFLAGS) -o ../$@ \
 	    c.c l.c p.c w.c $(LDLIBS)
 
 # The data half of the private tree: the compiler library and the target
 # descriptions, copied rather than compiled.
-$(HOME_DIR)/.stamp-files: $(shell find lib target -type f 2>/dev/null)
-	mkdir -p $(HOME_DIR)
-	$(RMR) $(HOME_DIR)/lib $(HOME_DIR)/target
-	$(CPR) lib $(HOME_DIR)/lib
-	$(CPR) target $(HOME_DIR)/target
+$(TOOLCHAIN)/.stamp-files: $(shell find lib target -type f 2>/dev/null)
+	mkdir -p $(TOOLCHAIN)
+	$(RMR) $(TOOLCHAIN)/lib $(TOOLCHAIN)/target
+	$(CPR) lib $(TOOLCHAIN)/lib
+	$(CPR) target $(TOOLCHAIN)/target
 	touch $@
 
 test: all
@@ -136,7 +142,7 @@ test: all
 
 clean:
 	$(RM) skomp
-	$(RMR) $(HOME_DIR)
+	$(RMR) $(TOOLCHAIN)
 
 realclean: clean
 	$(RM) config.mk
@@ -144,20 +150,22 @@ realclean: clean
 distclean: realclean
 
 install: all
+	$(RMR) $(TOOLDIR)
+	$(MKPATH) $(TOOLDIR)/bin
+	$(INSTALL) skomp $(SKOMPDIR)
+	$(INSTALL) $(TOOLCHAIN)/bin/skint $(TOOLDIR)/bin
+	$(INSTALL) $(TOOLCHAIN)/bin/marv $(TOOLDIR)/bin
+	$(INSTALL) $(TOOLCHAIN)/bin/wcpl $(TOOLDIR)/bin
+	$(MKPATH) $(TOOLDIR)/lib
+	$(CPR) lib/. $(TOOLDIR)/lib/
+	$(MKPATH) $(TOOLDIR)/target
+	$(CPR) target/. $(TOOLDIR)/target/
+	find $(TOOLDIR)/lib $(TOOLDIR)/target -type f -exec chmod 644 {} +
+	find $(TOOLDIR)/lib $(TOOLDIR)/target -type d -exec chmod 755 {} +
 	$(MKPATH) $(PREFIX)/bin
-	$(INSTALL) skomp $(PREFIX)/bin
-	$(MKPATH) $(SKOMPHOME)/bin
-	$(INSTALL) $(HOME_DIR)/bin/skint $(SKOMPHOME)/bin
-	$(INSTALL) $(HOME_DIR)/bin/marv $(SKOMPHOME)/bin
-	$(INSTALL) $(HOME_DIR)/bin/wcpl $(SKOMPHOME)/bin
-	$(MKPATH) $(SKOMPHOME)/lib
-	$(CPR) lib/. $(SKOMPHOME)/lib/
-	$(MKPATH) $(SKOMPHOME)/target
-	$(CPR) target/. $(SKOMPHOME)/target/
-	find $(SKOMPHOME)/lib $(SKOMPHOME)/target -type f -exec chmod 644 {} +
-	find $(SKOMPHOME)/lib $(SKOMPHOME)/target -type d -exec chmod 755 {} +
+	ln -sf $(SKOMPDIR)/skomp $(PREFIX)/bin/skomp
 	$(MKPATH) $(PREFIX)/share/man/man1
-	sed -e 's|@VERSION@|$(VERSION)|g' -e 's|@SKOMPHOME@|$(SKOMPHOME)|g' \
+	sed -e 's|@VERSION@|$(VERSION)|g' -e 's|@TOOLDIR@|$(TOOLDIR)|g' \
 	    -e "s|@DATE@|$(shell date '+%d %b %Y')|g" \
 	    doc/skomp.1.in > skomp.1
 	$(INSTALLD) skomp.1 $(PREFIX)/share/man/man1/skomp.1
@@ -166,4 +174,4 @@ install: all
 uninstall:
 	$(RM) $(PREFIX)/bin/skomp
 	$(RM) $(PREFIX)/share/man/man1/skomp.1
-	$(RMR) $(SKOMPHOME)
+	$(RMR) $(SKOMPDIR)
