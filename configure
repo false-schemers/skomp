@@ -11,7 +11,7 @@ for arg in "$@"; do
        *)
            echo "Usage: $0 [--prefix=PATH] [--libexecdir=PATH]" >&2
            echo "  --prefix      where skomp is installed (default /usr/local)" >&2
-           echo "  --libexecdir  where its private parts go" >&2
+           echo "  --libexecdir  where the directory with skomp and its private parts goes" >&2
            echo "                (default PREFIX/libexec; Debian prefers PREFIX/lib)" >&2
            exit 1
            ;;

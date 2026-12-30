@@ -6,7 +6,7 @@
 # Each test/NAME.scm is compiled for the native target, run, and its output
 # compared with test/NAME.oracle.  The WebAssembly target is exercised too when
 # a wasm host is installed, and skipped when none is.  Nothing here needs the
-# tree to be installed: ./skomp finds ./skomp-home beside itself.
+# tree to be installed: ./skomp finds ./toolchain beside itself.
 set -u
 
 # The Windows build writes skomp.exe, the Un*x one skomp.  BOTH can sit in one
@@ -162,6 +162,38 @@ if [ -z "$passed" ]; then
 else
   bad "a shadowing .mvh is refused" "it did not refuse:$passed"
 fi
+
+# skomp has its helpers in the directory toolchain beside its executable and
+# looks nowhere else: a copy without them says so, and the real one
+# finds them however it was started. [cco]
+mkdir -p "$WORK/alone" "$WORK/links" && cp "$SKOMP" "$WORK/alone/"
+if "$WORK/alone/$(basename "$SKOMP")" -S \
+     -o "$WORK/alone/x.mvs" test/t01-base.scm > "$WORK/alone.err" 2>&1; then
+  bad "skomp without its toolchain is refused" "it did not refuse"
+elif grep -q "cannot find my own files" "$WORK/alone.err"; then
+  ok "skomp without its toolchain is refused"
+else
+  bad "skomp without its toolchain is refused" "$(head -2 "$WORK/alone.err")"
+fi
+toolchain_is_found() {   # the command that starts skomp, in another directory
+  ( cd "$WORK/links" && "$@" --version 2>&1 ) | grep -q 'toolchain  .*toolchain'
+}
+if ( PATH="$HERE:$PATH"; toolchain_is_found "$(basename "$SKOMP")" ); then
+  ok "skomp started through PATH finds its files"
+else
+  bad "skomp started through PATH finds its files"
+fi
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) skipt "skomp started through a link finds its files" \
+                              "links are not followed on Windows" ;;
+  *)
+    ln -s "$HERE/$SKOMP" "$WORK/links/linked"
+    if toolchain_is_found ./linked; then
+      ok "skomp started through a link finds its files"
+    else
+      bad "skomp started through a link finds its files"
+    fi ;;
+esac
 
 # --version gives skomp's own version and names all four parts
 if "$SKOMP" --version | tr -d '\r' | grep -q '^skomp [0-9]*\.[0-9]*\.[0-9]*$' &&

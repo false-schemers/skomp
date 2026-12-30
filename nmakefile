@@ -14,38 +14,26 @@
 # provides cl; so does any shell that has run vcvars64.bat.  The compiled
 # skomp calls cl too, since cl is the default target on Windows.
 #
-# `nmake' leaves a runnable tree in the repository: skomp.exe finds skomp-home
-# beside itself, so nothing has to be installed to try it out.  There is no
+# `nmake' leaves a runnable tree in the repository: skomp.exe finds the
+# toolchain directory beside itself, so nothing has to be installed to try it out.  There is no
 # install target, because there is nothing to install -- copy skomp.exe and
-# skomp-home wherever you want them, as INSTALL.md describes.
+# the toolchain directory, together, wherever you want them, as INSTALL.md describes.
 #
 # Macros worth overriding on the command line:
 #
 #   NANBOX=                       for a 32-bit host, which cannot box in a NaN
-#   SKOMPHOME=C:/tools/skomp/skomp-home
-#                                 compile that path in as where the private
-#                                 tree lives, for a copy of skomp.exe that is
-#                                 not beside its own tree.  Forward slashes:
-#                                 the value becomes a C string literal.
 #   CFLAGS=/nologo /W3 /Od /Zi    a debug build
 
 CC        = cl
 CFLAGS    = /nologo /W3 /O2 /DNDEBUG
 NANBOX    = /D NAN_BOXING
-SKOMPHOME =
-HOME_DIR  = skomp-home
+TOOLCHAIN  = toolchain
 OBJ_DIR   = obj
 
 # skint and skomp.c define _CRT_SECURE_NO_WARNINGS themselves; marv and wcpl
 # do not, and MSVC's deprecation notices for fopen and getenv would otherwise
 # bury the build log.
 QUIET_CRT = /D _CRT_SECURE_NO_WARNINGS
-
-!IF "$(SKOMPHOME)" != ""
-HOMEDEF = /D SKOMP_HOME_DIR=\"$(SKOMPHOME)\"
-!ELSE
-HOMEDEF =
-!ENDIF
 
 # The hosted interpreter: full numeric tower and full Unicode are NOT
 # optional.  srt strings are arrays of codepoints, so an ASCII host would read
@@ -57,34 +45,38 @@ SKINT_CFLAGS = $(CFLAGS) $(NANBOX) /D OPT_TOWER /D OPT_UNICODE
 SKINT_SRC    = skint\s.c skint\k.c skint\i.c skint\n.c skint\t.c
 MARV_SRC     = marv\m.c marv\r.c marv\v.c marv\a.c
 WCPL_SRC     = wcpl\c.c wcpl\l.c wcpl\p.c wcpl\w.c
+# what the sources include: a refresh may change nothing else
+SKINT_INC    = skint\*.h skint\opt\*.c skint\opt\*.h
+MARV_INC     = marv\*.h
+WCPL_INC     = wcpl\*.h
 
 # marv is built WITHOUT /D PREFIX: every path skomp hands it is absolute,
 # including the .mvt, so it needs no lookup defaults of its own.
 
-all: skomp.exe home
+all: skomp.exe tools
 
 skomp.exe: skomp.c skomp_src.h
 	@if not exist $(OBJ_DIR)\skomp mkdir $(OBJ_DIR)\skomp
-	$(CC) $(CFLAGS) $(HOMEDEF) /Fo$(OBJ_DIR)\skomp\ /Fe$@ skomp.c
+	$(CC) $(CFLAGS) /Fo$(OBJ_DIR)\skomp\ /Fe$@ skomp.c
 
-home: $(HOME_DIR)\bin\skint.exe $(HOME_DIR)\bin\marv.exe \
-      $(HOME_DIR)\bin\wcpl.exe homedata
+tools: $(TOOLCHAIN)\bin\skint.exe $(TOOLCHAIN)\bin\marv.exe \
+      $(TOOLCHAIN)\bin\wcpl.exe tooldata
 
 # Each part compiles into its own object directory, which keeps the objects out
 # of the repository root.  /Fo has to name a directory and not a file, because
 # cl rejects a named object file when it is given more than one source.
-$(HOME_DIR)\bin\skint.exe: $(SKINT_SRC)
-	@if not exist $(HOME_DIR)\bin mkdir $(HOME_DIR)\bin
+$(TOOLCHAIN)\bin\skint.exe: $(SKINT_SRC) $(SKINT_INC)
+	@if not exist $(TOOLCHAIN)\bin mkdir $(TOOLCHAIN)\bin
 	@if not exist $(OBJ_DIR)\skint mkdir $(OBJ_DIR)\skint
 	$(CC) $(SKINT_CFLAGS) /Fo$(OBJ_DIR)\skint\ /Fe$@ $(SKINT_SRC)
 
-$(HOME_DIR)\bin\marv.exe: $(MARV_SRC)
-	@if not exist $(HOME_DIR)\bin mkdir $(HOME_DIR)\bin
+$(TOOLCHAIN)\bin\marv.exe: $(MARV_SRC) $(MARV_INC)
+	@if not exist $(TOOLCHAIN)\bin mkdir $(TOOLCHAIN)\bin
 	@if not exist $(OBJ_DIR)\marv mkdir $(OBJ_DIR)\marv
 	$(CC) $(CFLAGS) $(QUIET_CRT) /Fo$(OBJ_DIR)\marv\ /Fe$@ $(MARV_SRC)
 
-$(HOME_DIR)\bin\wcpl.exe: $(WCPL_SRC)
-	@if not exist $(HOME_DIR)\bin mkdir $(HOME_DIR)\bin
+$(TOOLCHAIN)\bin\wcpl.exe: $(WCPL_SRC) $(WCPL_INC)
+	@if not exist $(TOOLCHAIN)\bin mkdir $(TOOLCHAIN)\bin
 	@if not exist $(OBJ_DIR)\wcpl mkdir $(OBJ_DIR)\wcpl
 	$(CC) $(CFLAGS) $(QUIET_CRT) /Fo$(OBJ_DIR)\wcpl\ /Fe$@ $(WCPL_SRC)
 
@@ -92,12 +84,12 @@ $(HOME_DIR)\bin\wcpl.exe: $(WCPL_SRC)
 # descriptions, copied rather than compiled.  nmake cannot be told to depend
 # on a directory's contents, so this runs every time and the old copy goes
 # first -- a library file deleted upstream must not survive in the tree.
-homedata:
-	@if not exist $(HOME_DIR) mkdir $(HOME_DIR)
-	@if exist $(HOME_DIR)\lib rmdir /s /q $(HOME_DIR)\lib
-	@if exist $(HOME_DIR)\target rmdir /s /q $(HOME_DIR)\target
-	@xcopy /E /I /Q /Y lib $(HOME_DIR)\lib >nul
-	@xcopy /E /I /Q /Y target $(HOME_DIR)\target >nul
+tooldata:
+	@if not exist $(TOOLCHAIN) mkdir $(TOOLCHAIN)
+	@if exist $(TOOLCHAIN)\lib rmdir /s /q $(TOOLCHAIN)\lib
+	@if exist $(TOOLCHAIN)\target rmdir /s /q $(TOOLCHAIN)\target
+	@xcopy /E /I /Q /Y lib $(TOOLCHAIN)\lib >nul
+	@xcopy /E /I /Q /Y target $(TOOLCHAIN)\target >nul
 
 test: all
 	bash test/run-tests.sh
@@ -107,7 +99,7 @@ test: all
 clean:
 	@if exist skomp.exe del /q skomp.exe
 	@if exist $(OBJ_DIR) rmdir /s /q $(OBJ_DIR)
-	@if exist $(HOME_DIR) rmdir /s /q $(HOME_DIR)
+	@if exist $(TOOLCHAIN) rmdir /s /q $(TOOLCHAIN)
 	@del /q marv_*.obj scmrt.obj scmi.obj 2>nul
 
 realclean: clean

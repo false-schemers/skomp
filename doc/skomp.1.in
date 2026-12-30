@@ -1,5 +1,5 @@
 .\" SKOMP.1.in  --  man page template for SKOMP
-.\" substitute @VERSION@ and @SKOMPHOME@ at build time
+.\" substitute @VERSION@ and @TOOLDIR@ at build time
 .TH SKOMP 1 "@DATE@" "SKOMP @VERSION@" "User Commands"
 .SH NAME
 skomp \- whole-program R7RS Scheme compiler
@@ -105,15 +105,9 @@ plain link.
 Print usage.
 .TP
 .BR \-V ", " \-\-version
-Print skomp's version, the commit of each imported part, and the private root
-in use.
+Print skomp's version, the commit of each imported part, and the toolchain
+directory in use.
 .SH ENVIRONMENT
-.TP
-.B SKOMP_HOME
-The directory holding \fBbin/\fR, \fBlib/\fR and \fBtarget/\fR.  Overrides
-both the path compiled in at build time (@SKOMPHOME@) and \fBskomp\-home\fR
-beside the executable.
-.PP
 \fBskomp\fR sets \fBSKINT_LIBDIRS\fR, \fBPATH\fR, \fBWCPL_INCLUDE_PATH\fR and
 \fBWCPL_LIBRARY_PATH\fR for the programs it runs, and for those only.
 \fBSKINT_LIBDIRS\fR is replaced rather than extended, so a value inherited
@@ -122,14 +116,16 @@ from the shell cannot add a library the compiler would then serve.
 0 on success.  On failure, the exit code of whichever part failed, or 1 when
 that cannot be represented.
 .SH FILES
+\fBskomp\fR finds its own files in the directory \fBtoolchain\fR beside its
+executable, and nowhere else.
 .TP
-.I @SKOMPHOME@/bin
+.I @TOOLDIR@/bin
 The hosted Scheme interpreter, the MARV assembler and the WCPL linker.
 .TP
-.I @SKOMPHOME@/lib
+.I @TOOLDIR@/lib
 The compiler library, its own standard library tree, and the Scheme runtime.
 .TP
-.I @SKOMPHOME@/target
+.I @TOOLDIR@/target
 MARV target descriptions.
 .SH EXAMPLES
 .nf

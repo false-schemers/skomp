@@ -16,12 +16,12 @@ Traditional build (Un\*x & MacOS)
    ```
 
 2. **(Optional) configure the install prefix**
-   Default is `/usr/local`, with the private tree under
-   `/usr/local/libexec/skomp`.
+   Default is `/usr/local`, with skomp and its private tree in
+   `/usr/local/libexec/skomp` and a link to skomp in `/usr/local/bin`.
    ```bash
    ./configure --prefix=$HOME/opt/skomp
    ```
-   `--libexecdir=PATH` puts the private tree somewhere else; Debian-style
+   `--libexecdir=PATH` puts the `skomp` directory somewhere else; Debian-style
    packaging prefers `$(PREFIX)/lib`.
 
 3. **Build**
@@ -29,7 +29,7 @@ Traditional build (Un\*x & MacOS)
    make
    ```
    This builds all four parts and leaves a runnable tree in the repository:
-   `./skomp` finds `./skomp-home` beside itself, so you can try it before
+   `./skomp` finds `./toolchain` beside itself, so you can try it before
    installing.
 
 4. **Test** (a wasm host is used if one is installed, and skipped otherwise)
@@ -42,9 +42,12 @@ Traditional build (Un\*x & MacOS)
    sudo make install        # or just `make install` if the prefix is writable
    ```
 
-After installing, `skomp` is the only name added to `$PATH`. The three helpers
-go under `$(PREFIX)/libexec/skomp/bin`, which is not a `$PATH` directory, so
-they cannot be confused with public copies of the same tools.
+After installing, `skomp` is the only name added to `$PATH`: a symbolic link to
+`$(PREFIX)/libexec/skomp/skomp`. The three helpers are beside that file, in
+`toolchain/bin`, which is not a `$PATH` directory, so they cannot be confused
+with public copies of the same tools. skomp finds them there and nowhere else, so
+to move an installed skomp, move the whole `libexec/skomp` directory and make the
+link again.
 
 Uninstall:
 
@@ -59,12 +62,12 @@ Each part is a handful of C files in its own directory. From the repository
 root:
 
 ```bash
-mkdir -p skomp-home/bin
+mkdir -p toolchain/bin
 cc -O2 -DNDEBUG -D NAN_BOXING -D OPT_TOWER -D OPT_UNICODE \
-   -o skomp-home/bin/skint skint/s.c skint/k.c skint/i.c skint/n.c skint/t.c -lm
-cc -O2 -DNDEBUG -o skomp-home/bin/marv marv/m.c marv/r.c marv/v.c marv/a.c -lm
-cc -O2 -DNDEBUG -o skomp-home/bin/wcpl wcpl/c.c wcpl/l.c wcpl/p.c wcpl/w.c -lm
-cp -a lib target skomp-home/
+   -o toolchain/bin/skint skint/s.c skint/k.c skint/i.c skint/n.c skint/t.c -lm
+cc -O2 -DNDEBUG -o toolchain/bin/marv marv/m.c marv/r.c marv/v.c marv/a.c -lm
+cc -O2 -DNDEBUG -o toolchain/bin/wcpl wcpl/c.c wcpl/l.c wcpl/p.c wcpl/w.c -lm
+cp -a lib target toolchain/
 cc -O2 -DNDEBUG -o skomp skomp.c
 ```
 
@@ -78,9 +81,8 @@ Notes on the flags:
   never enters a REPL, and `opt/n_enhtty.*` is not imported.
 - `-D NAN_BOXING` assumes the upper 16 bits of a heap pointer are zero, which
   holds on 64-bit Linux, MacOS and Windows. Leave it off on a 32-bit host.
-- `-D SKOMP_HOME_DIR=...` on `skomp.c` compiles in where the private tree was
-  installed. Without it, skomp finds `skomp-home` beside its own executable,
-  or wherever `SKOMP_HOME` says.
+- skomp finds the `toolchain` directory beside its own executable, so the two
+  stay together.
 
 Windows (MSVC / MinGW)
 ----------------------
@@ -107,7 +109,6 @@ Macros the build takes on the command line:
 | macro | for |
 |---|---|
 | `NANBOX=` | a 32-bit host, which cannot box a value in a NaN |
-| `SKOMPHOME=C:/tools/skomp/skomp-home` | compiling in where the private tree will live, for a copy of `skomp.exe` that is not beside its own tree. Forward slashes: the value becomes a C string literal |
 | `CFLAGS=/nologo /W3 /Od /Zi` | a debug build |
 
 A macro is not a dependency, so changing one does not by itself rebuild
@@ -116,13 +117,13 @@ anything: delete the executable in question first.
 **By hand**, if you would rather spell it out:
 
 ```bat
-mkdir skomp-home\bin
+mkdir toolchain\bin
 cl /nologo /O2 /DNDEBUG /DNAN_BOXING /DOPT_TOWER /DOPT_UNICODE ^
-   /Fe"skomp-home\bin\skint.exe" skint\s.c skint\k.c skint\i.c skint\n.c skint\t.c
-cl /nologo /O2 /DNDEBUG /Fe"skomp-home\bin\marv.exe" marv\m.c marv\r.c marv\v.c marv\a.c
-cl /nologo /O2 /DNDEBUG /Fe"skomp-home\bin\wcpl.exe" wcpl\c.c wcpl\l.c wcpl\p.c wcpl\w.c
-xcopy /e /i /y lib skomp-home\lib
-xcopy /e /i /y target skomp-home\target
+   /Fe"toolchain\bin\skint.exe" skint\s.c skint\k.c skint\i.c skint\n.c skint\t.c
+cl /nologo /O2 /DNDEBUG /Fe"toolchain\bin\marv.exe" marv\m.c marv\r.c marv\v.c marv\a.c
+cl /nologo /O2 /DNDEBUG /Fe"toolchain\bin\wcpl.exe" wcpl\c.c wcpl\l.c wcpl\p.c wcpl\w.c
+xcopy /e /i /y lib toolchain\lib
+xcopy /e /i /y target toolchain\target
 cl /nologo /O2 /DNDEBUG /Fe"skomp.exe" skomp.c
 ```
 
@@ -132,17 +133,18 @@ a file rather than a directory is rejected when more than one source is given.
 
 **MinGW** uses the Un\*x flags with `-o skomp.exe`, and GNU make's `Makefile`.
 
-There is no installer. Put `skomp.exe` wherever you like with `skomp-home`
-beside it, and add that directory to `PATH`:
+There is no installer. Put `skomp.exe` wherever you like with the
+`toolchain` directory beside it, and add the place to `PATH`:
 
 ```
 C:\tools\skomp\skomp.exe
-C:\tools\skomp\skomp-home\bin\{skint.exe, marv.exe, wcpl.exe}
-C:\tools\skomp\skomp-home\lib\...
-C:\tools\skomp\skomp-home\target\...
+C:\tools\skomp\toolchain\bin\{skint.exe, marv.exe, wcpl.exe}
+C:\tools\skomp\toolchain\lib\...
+C:\tools\skomp\toolchain\target\...
 ```
 
-`SKOMP_HOME` overrides that if you want the tree elsewhere.
+Keep the two together and replace them together: skomp looks for the
+`toolchain` directory beside its own executable and nowhere else.
 
 The default target on Windows is `cl`, so a Developer Command Prompt (or a
 `PATH` that reaches `cl.exe`) is needed to build an executable. `-t wcpl` needs
